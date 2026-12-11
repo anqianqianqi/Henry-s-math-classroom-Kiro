@@ -123,6 +123,19 @@ describe('POST /api/studio/classes', () => {
     expect(series.payload).toMatchObject({ class_id: C1, weekday: 3, start_time: '18:00:00', end_time: '19:30:00', timezone: 'America/New_York' })
   })
 
+  it('posts a recording link on a session once', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: ROWS })
+    const res = await POST(post({ action: 'add-recording', sessionId: S1, url: 'https://pan.baidu.com/s/abc?pwd=1234', title: 'Algebra 1 - Class 3' }))
+    expect(res.status).toBe(200)
+    const insert = fake.calls.find(c => c.table === 'session_materials' && c.op === 'insert')!
+    expect(insert.payload).toMatchObject({ occurrence_id: S1, class_id: C1, material_type: 'recording', file_url: 'https://pan.baidu.com/s/abc?pwd=1234', title: 'Algebra 1 - Class 3', uploaded_by: 'teacher-1' })
+
+    const again = await load<any>('@/app/api/studio/classes/route', { rows: { ...ROWS, session_materials: [{ id: 'm1' }] } })
+    const body = await (await again.POST(post({ action: 'add-recording', sessionId: S1, url: 'https://pan.baidu.com/s/abc?pwd=1234' }))).json()
+    expect(body.alreadyPosted).toBe(true)
+    expect(fake.calls.some(c => c.table === 'session_materials' && c.op === 'insert')).toBe(false)
+  })
+
   it('refuses bad input with a sentence', async () => {
     const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: ROWS })
     for (const body of [
@@ -131,6 +144,7 @@ describe('POST /api/studio/classes', () => {
       { action: 'add-weekly', classId: C1, weekday: 9, start: '18:00', end: '19:00' },
       { action: 'add-session', classId: C1, date: '2026-12-20', start: '19:00', end: '18:00' },
       { action: 'update', classId: C1, mode: 'hybrid' },
+      { action: 'add-recording', sessionId: S1, url: '' },
       { action: 'explode' },
     ]) {
       const res = await POST(post(body))

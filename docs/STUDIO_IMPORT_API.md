@@ -110,7 +110,7 @@ Authorization: Bearer <key>
 ```
 
 returns the week (Monday to Sunday) holding `start`, default this week:
-`{ "start", "end", "today", "meetingModeReady", "classes": [ { "id", "name", "location", "timezone", "mode", "meetingUrl", "students", "series": [ { "id", "weekday", "start", "end", "from", "until" } ] } ], "sessions": [ { "id", "classId", "date", "start", "end", "number", "status", "topic", "mode", "modeOverride", "inSeries", "problems": [ { "id", "title" } ] } ] }`.
+`{ "start", "end", "today", "meetingModeReady", "classes": [ { "id", "name", "location", "timezone", "mode", "meetingUrl", "students", "series": [ { "id", "weekday", "start", "end", "from", "until" } ] } ], "sessions": [ { "id", "classId", "date", "start", "end", "number", "status", "topic", "mode", "modeOverride", "inSeries", "problems": [ { "id", "title" } ], "recording" } ] }`.
 `weekday` is 0 for Sunday. `mode` is `in_person`, `remote` or null; a session's mode is its own when `modeOverride` is true, else its class's.
 `meetingModeReady` is false until migration `20261214_class_meeting_mode.sql` has run, and modes are then null.
 
@@ -134,6 +134,7 @@ Content-Type: application/json
 | `add-session` | `classId`, `date`, `start`, `end`, optional `mode` |
 | `update-session` | `sessionId`, any of `start` + `end`, `mode` (null = the class's), `status`, `topic` |
 | `delete-session` | `sessionId` |
+| `add-recording` | `sessionId`, `url` (the class's shared Baidu folder link), optional `title`, `description` → a "recording" material on that session; the same link twice is a no-op |
 
 Timetable changes use the same code as the dashboard calendar (`lib/classSchedule/operations.ts`), in the class's timezone. A refusal is `{ "error": "<sentence>" }` with 400, 404 for a missing class or session, or 409 when a mode is set before the migration.
 
