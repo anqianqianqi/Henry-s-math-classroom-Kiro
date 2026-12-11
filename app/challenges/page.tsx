@@ -750,11 +750,14 @@ export default function ChallengesPage() {
       if (insertErr || !newChallenge) throw insertErr || new Error('Insert failed')
 
       // Assign new challenge to the class
-      await supabase.from('challenge_assignments').insert({
+      const { error: assignErr } = await supabase.from('challenge_assignments').insert({
         challenge_id: newChallenge.id,
         class_id: pickTarget.classId,
         assigned_by: user.id,
       })
+      // Without this the problem showed in the grid until the next reload and
+      // then disappeared, because it was never actually given to the class.
+      if (assignErr) throw assignErr
 
       // ── Remove old assignments for this bank item from this class ──
       // Submissions are now tied to bank_item_id, so they survive automatically.
@@ -851,23 +854,29 @@ export default function ChallengesPage() {
 
     if (classList.length === 0) return
 
-    // Fetch all challenge_assignments for these classes in the date range
-    const { data: assignments } = await supabase
-      .from('challenge_assignments')
-      .select('class_id, challenge_id')
-      .in('class_id', classList.map(c => c.id))
-
-    if (!assignments || assignments.length === 0) return
-
-    // Fetch challenges in the date range
-    const challengeIds = [...new Set(assignments.map(a => a.challenge_id))]
-    const { data: challengesInRange } = await supabase
+    // Fetch the challenges dated inside the window first. This set is small
+    // (a few per class per day), whereas challenge_assignments holds every
+    // assignment ever made. Fetching all assignments ran into Supabase's
+    // 1000-row cap (an unordered cut, so new rows could be the ones dropped),
+    // and passing thousands of ids back in an .in() filter can overflow the
+    // request URL. Either way a newly added problem could vanish from the
+    // grid as soon as it reloaded.
+    const { data: challengesInRange, error: chErr } = await supabase
       .from('daily_challenges')
       .select('id, title, challenge_date')
-      .in('id', challengeIds)
       .eq('is_hidden', false)
       .gte('challenge_date', dates[0])
       .lte('challenge_date', dates[dates.length - 1])
+    // On a failed load keep what is on screen rather than blanking the grid.
+    if (chErr) { console.error('Week grid: challenges failed to load', chErr); return }
+    if (!challengesInRange || challengesInRange.length === 0) { setWeekGrid({}); return }
+
+    const { data: assignments, error: asErr } = await supabase
+      .from('challenge_assignments')
+      .select('class_id, challenge_id')
+      .in('challenge_id', challengesInRange.map(c => c.id))
+      .in('class_id', classList.map(c => c.id))
+    if (asErr) { console.error('Week grid: assignments failed to load', asErr); return }
 
     // Build lookup: challengeId → {title, challenge_date}
     const challengeMap = new Map(
@@ -879,7 +888,7 @@ export default function ChallengesPage() {
     for (const cls of classList) {
       grid[cls.id] = {}
     }
-    for (const a of assignments) {
+    for (const a of assignments || []) {
       const ch = challengeMap.get(a.challenge_id)
       if (ch && grid[a.class_id] !== undefined) {
         if (!grid[a.class_id][ch.challenge_date]) {
