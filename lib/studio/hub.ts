@@ -312,6 +312,162 @@ async function writeMeeting(run: () => PromiseLike<{ data: any; error: any }>): 
   return data
 }
 
+
+/** The id of a role by name ('student', 'teacher'). */
+async function roleId(supabase: StudioDb, name: string): Promise<string> {
+  const { data, error } = await supabase.from('roles').select('id').eq('name', name).maybeSingle()
+  if (error) throw error
+  if (!data) throw new HubError(`The website has no ${name} role.`, 500)
+  return (data as any).id
+}
+
+/** Words for a name/email search, with the characters PostgREST filters treat specially removed. */
+function searchWords(value: unknown): string {
+  return (typeof value === 'string' ? value : '').replace(/[%*,()\\:"']/g, ' ').trim().slice(0, 60)
+}
+
+export interface Person { id: string; name: string; email: string }
+
+function person(row: any): Person {
+  const p = Array.isArray(row?.profiles) ? row.profiles[0] : row?.profiles ?? row
+  return { id: row.user_id ?? row.id, name: p?.full_name || p?.email || '', email: p?.email || '' }
+}
+
+async function classStudents(supabase: StudioDb, classId: string): Promise<Person[]> {
+  const { data, error } = await supabase
+    .from('class_members')
+    .select('user_id, roles:role_id(name), profiles:user_id(full_name, email)')
+    .eq('class_id', classId)
+  if (error) throw error
+  return ((data as any[]) || [])
+    .filter(m => (Array.isArray(m.roles) ? m.roles[0]?.name : m.roles?.name) === 'student')
+    .map(person)
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+
+const UPCOMING_SESSIONS = 8
+const PAST_SESSIONS = 30
+
+export interface ClassView {
+  today: string
+  meetingModeReady: boolean
+  class: WeekView['classes'][number]
+  students: Person[]
+  /** The next sessions from today, soonest first. */
+  upcoming: WeekView['sessions']
+  /** Earlier sessions, latest first, each with its recording link if one was posted. */
+  past: WeekView['sessions']
+}
+
+/** One class in full, for the Studio's class page: students, times, sessions, recordings. */
+export async function readClass(supabase: StudioDb, classId: string, today = schoolDateString()): Promise<ClassView> {
+  const classRead = await selectMaybeMeeting(withMeeting => supabase
+    .from('classes')
+    .select(`id, name, location, timezone${withMeeting ? ', meeting_mode, meeting_url' : ''}`)
+    .eq('id', classId))
+  const c = classRead.rows[0]
+  if (!c) throw new HubError('That class no longer exists on the website.', 404)
+
+  const sessionColumns = (withMeeting: boolean) =>
+    `id, class_id, occurrence_date, start_time, end_time, session_number, status, topic, series_id${withMeeting ? ', meeting_mode' : ''}`
+  const [upcomingRead, pastRead, seriesRes, students] = await Promise.all([
+    selectMaybeMeeting(withMeeting => supabase
+      .from('class_occurrences').select(sessionColumns(withMeeting))
+      .eq('class_id', classId).gte('occurrence_date', today)
+      .order('occurrence_date', { ascending: true }).order('start_time', { ascending: true })
+      .limit(UPCOMING_SESSIONS)),
+    selectMaybeMeeting(withMeeting => supabase
+      .from('class_occurrences').select(sessionColumns(withMeeting))
+      .eq('class_id', classId).lt('occurrence_date', today)
+      .order('occurrence_date', { ascending: false }).order('start_time', { ascending: false })
+      .limit(PAST_SESSIONS)),
+    supabase
+      .from('class_schedule_series')
+      .select('id, class_id, weekday, start_time, end_time, effective_from, effective_until')
+      .eq('class_id', classId)
+      .order('weekday', { ascending: true }),
+    classStudents(supabase, classId),
+  ])
+  if (seriesRes.error) throw seriesRes.error
+
+  const rows = [...upcomingRead.rows, ...pastRead.rows]
+  const dates = rows.map((r: any) => r.occurrence_date).sort()
+  const problemsAt = new Map<string, Array<{ id: string; title: string }>>()
+  if (dates.length > 0) {
+    const { data: challenges, error } = await supabase
+      .from('daily_challenges')
+      .select('id, title, challenge_date')
+      .eq('is_hidden', false)
+      .gte('challenge_date', dates[0])
+      .lte('challenge_date', dates[dates.length - 1])
+    if (error) throw error
+    const list = (challenges as any[]) || []
+    if (list.length > 0) {
+      const { data: links, error: linkError } = await supabase
+        .from('challenge_assignments')
+        .select('challenge_id, class_id')
+        .eq('class_id', classId)
+        .in('challenge_id', list.map(x => x.id))
+      if (linkError) throw linkError
+      const byId = new Map(list.map(x => [x.id, x]))
+      for (const link of (links as any[]) || []) {
+        const ch = byId.get(link.challenge_id)
+        if (!ch) continue
+        const at = problemsAt.get(ch.challenge_date) || []
+        at.push({ id: ch.id, title: ch.title ?? '' })
+        problemsAt.set(ch.challenge_date, at)
+      }
+    }
+  }
+  const recordingAt = new Map<string, string>()
+  if (rows.length > 0) {
+    const { data: recordings, error } = await supabase
+      .from('session_materials')
+      .select('occurrence_id, file_url')
+      .in('occurrence_id', rows.map((r: any) => r.id))
+      .eq('material_type', 'recording')
+    if (error) throw error
+    for (const r of (recordings as any[]) || []) recordingAt.set(r.occurrence_id, r.file_url)
+  }
+
+  const mode = (c.meeting_mode ?? null) as MeetingMode | null
+  const session = (s: any): WeekView['sessions'][number] => ({
+    id: s.id,
+    classId: s.class_id,
+    date: s.occurrence_date,
+    start: hhmm(s.start_time),
+    end: hhmm(s.end_time),
+    number: s.session_number,
+    status: s.status,
+    topic: s.topic ?? null,
+    mode: s.meeting_mode ?? mode,
+    modeOverride: s.meeting_mode != null,
+    inSeries: s.series_id != null,
+    problems: problemsAt.get(s.occurrence_date) || [],
+    recording: recordingAt.get(s.id) ?? null,
+  })
+  return {
+    today,
+    meetingModeReady: classRead.ready,
+    class: {
+      id: c.id,
+      name: c.name,
+      location: c.location ?? null,
+      timezone: c.timezone || DEFAULT_TIMEZONE,
+      mode,
+      meetingUrl: c.meeting_url ?? null,
+      students: students.length,
+      series: ((seriesRes.data as any[]) || []).map(x => ({
+        id: x.id, weekday: x.weekday, start: hhmm(x.start_time), end: hhmm(x.end_time), from: x.effective_from, until: x.effective_until,
+      })),
+    },
+    students,
+    upcoming: upcomingRead.rows.map(session),
+    past: pastRead.rows.map(session),
+  }
+}
+
 export type HubChange = { action: string; [key: string]: unknown }
 
 /** Apply one change from the Studio. Returns what the Studio shows or needs next. */
@@ -488,6 +644,66 @@ export async function changeClass(
         .single()
       if (error) throw error
       return { classId: session.class_id, materialId: (material as any).id }
+    }
+
+    case 'detail': {
+      // Everything the Studio's class page shows, in one request.
+      return { ...(await readClass(supabase, id(body.classId, 'classId'), today)) }
+    }
+
+    case 'roster': {
+      // The class's students, for the class dialog's Students list.
+      const classId = id(body.classId, 'classId')
+      await classRow(supabase, classId)
+      return { classId, students: await classStudents(supabase, classId) }
+    }
+
+    case 'find-people': {
+      // Accounts to add, by name or email. Two letters at least, 20 at most.
+      const words = searchWords(body.query)
+      if (words.length < 2) return { people: [] }
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, full_name, email')
+        .or(`full_name.ilike.%${words}%,email.ilike.%${words}%`)
+        .order('full_name', { ascending: true })
+        .limit(20)
+      if (error) throw error
+      return { people: ((data as any[]) || []).map(person) }
+    }
+
+    case 'add-student': {
+      const classId = id(body.classId, 'classId')
+      const userId = id(body.userId, 'userId')
+      await classRow(supabase, classId)
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles').select('id').eq('id', userId).maybeSingle()
+      if (profileError) throw profileError
+      if (!profile) throw new HubError('That account no longer exists on the website.', 404)
+      const { data: existing, error: readError } = await supabase
+        .from('class_members').select('id').eq('class_id', classId).eq('user_id', userId).maybeSingle()
+      if (readError) throw readError
+      if (existing) return { classId, alreadyIn: true }
+      const { error } = await supabase
+        .from('class_members')
+        .insert({ class_id: classId, user_id: userId, role_id: await roleId(supabase, 'student') })
+      if (error) throw error
+      return { classId }
+    }
+
+    case 'remove-student': {
+      // Only the student membership goes; a teacher of the class stays.
+      const classId = id(body.classId, 'classId')
+      const userId = id(body.userId, 'userId')
+      await classRow(supabase, classId)
+      const { error } = await supabase
+        .from('class_members')
+        .delete()
+        .eq('class_id', classId)
+        .eq('user_id', userId)
+        .eq('role_id', await roleId(supabase, 'student'))
+      if (error) throw error
+      return { classId }
     }
 
     default:
