@@ -2,6 +2,7 @@
  * Tests for Materials Management Utilities
  */
 
+import { describe, test, expect } from 'vitest'
 import {
   validateFile,
   getFileIcon,

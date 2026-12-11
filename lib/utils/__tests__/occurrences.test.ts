@@ -2,6 +2,7 @@
  * Tests for Occurrence Generation Utilities
  */
 
+import { describe, test, expect } from 'vitest'
 import {
   generateOccurrences,
   updateOccurrenceStatuses,

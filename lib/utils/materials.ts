@@ -411,8 +411,10 @@ export function getFileIcon(mimeType: string): string {
   if (mimeType.startsWith('image/')) return '🖼️'
   if (mimeType.startsWith('video/')) return '🎥'
   if (mimeType.includes('pdf')) return '📄'
-  if (mimeType.includes('word') || mimeType.includes('document')) return '📝'
+  // Before the Word check: a .pptx type is application/vnd.openxmlformats-officedocument.presentationml...,
+  // which contains "document" too.
   if (mimeType.includes('powerpoint') || mimeType.includes('presentation')) return '📊'
+  if (mimeType.includes('word') || mimeType.includes('document')) return '📝'
   if (mimeType.includes('text')) return '📃'
   return '📎'
 }
