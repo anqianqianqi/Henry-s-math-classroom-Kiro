@@ -153,3 +153,54 @@ describe('POST /api/studio/classes', () => {
     }
   })
 })
+
+describe('class students from the Studio', () => {
+  const U1 = '44444444-4444-4444-8444-444444444444'
+  const STUDENT_ROLE = '55555555-5555-4555-8555-555555555555'
+
+  it('lists the class\'s students, not its teachers, by name', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: { ...ROWS, class_members: [
+      { user_id: 'u2', roles: { name: 'student' }, profiles: { full_name: 'Zoe', email: 'z@x.com' } },
+      { user_id: 'u1', roles: { name: 'student' }, profiles: { full_name: 'Amy', email: 'a@x.com' } },
+      { user_id: 't1', roles: { name: 'teacher' }, profiles: { full_name: 'Henry', email: 'h@x.com' } },
+    ] } })
+    const body = await (await POST(post({ action: 'roster', classId: C1 }))).json()
+    expect(body.students).toEqual([{ id: 'u1', name: 'Amy', email: 'a@x.com' }, { id: 'u2', name: 'Zoe', email: 'z@x.com' }])
+  })
+
+  it('finds accounts by name or email, ignoring filter characters', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: { ...ROWS, profiles: [{ id: U1, full_name: 'Amy Li', email: 'amy@x.com' }] } })
+    const body = await (await POST(post({ action: 'find-people', query: 'am,y)' }))).json()
+    expect(body.people).toEqual([{ id: U1, name: 'Amy Li', email: 'amy@x.com' }])
+    const or = fake.calls.find(c => c.table === 'profiles')!.filters.find(f => f[1] === 'or')!
+    expect(or[2]).toBe('full_name.ilike.%am y%,email.ilike.%am y%')
+
+    const short = await (await POST(post({ action: 'find-people', query: 'a' }))).json()
+    expect(short.people).toEqual([])
+  })
+
+  it('adds a student once', async () => {
+    const rows = { ...ROWS, class_members: [], profiles: [{ id: U1 }], roles: [{ id: STUDENT_ROLE }] }
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows })
+    expect((await POST(post({ action: 'add-student', classId: C1, userId: U1 }))).status).toBe(200)
+    const insert = fake.calls.find(c => c.table === 'class_members' && c.op === 'insert')!
+    expect(insert.payload).toEqual({ class_id: C1, user_id: U1, role_id: STUDENT_ROLE })
+
+    const again = await load<any>('@/app/api/studio/classes/route', { rows: { ...rows, class_members: [{ id: 'm1' }] } })
+    const body = await (await again.POST(post({ action: 'add-student', classId: C1, userId: U1 }))).json()
+    expect(body.alreadyIn).toBe(true)
+    expect(fake.calls.some(c => c.table === 'class_members' && c.op === 'insert')).toBe(false)
+  })
+
+  it('removes only the student membership', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: { ...ROWS, roles: [{ id: STUDENT_ROLE }] } })
+    expect((await POST(post({ action: 'remove-student', classId: C1, userId: U1 }))).status).toBe(200)
+    const del = fake.calls.find(c => c.table === 'class_members' && c.op === 'delete')!
+    expect(del.filters).toEqual([['class_id', 'eq', C1], ['user_id', 'eq', U1], ['role_id', 'eq', STUDENT_ROLE]])
+  })
+
+  it('refuses a bad account id', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: ROWS })
+    expect((await POST(post({ action: 'add-student', classId: C1, userId: 'nope' }))).status).toBe(400)
+  })
+})

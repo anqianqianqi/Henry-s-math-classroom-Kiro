@@ -81,6 +81,10 @@ export function fakeSupabase(opts: FakeOptions = {}) {
       case 'challenge_tag_names':
         return { data: null, error: null }
       case 'profiles':
+        if (opts.profileRow === undefined && opts.rows?.profiles) {
+          const rows = opts.rows.profiles
+          return { data: call.single ? (rows[0] ?? null) : rows, error: null }
+        }
         return { data: opts.profileRow ?? null, error: null }
       case 'challenge_bank':
         if (call.op === 'insert') return { data: { id: call.payload.id }, error: null }
@@ -157,6 +161,10 @@ export function fakeSupabase(opts: FakeOptions = {}) {
       },
       neq(column: string, value: unknown) {
         call.filters.push([column, 'neq', value])
+        return builder
+      },
+      or(expression: string) {
+        call.filters.push(['*', 'or', expression])
         return builder
       },
       order() {

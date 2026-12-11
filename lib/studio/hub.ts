@@ -312,6 +312,39 @@ async function writeMeeting(run: () => PromiseLike<{ data: any; error: any }>): 
   return data
 }
 
+
+/** The id of a role by name ('student', 'teacher'). */
+async function roleId(supabase: StudioDb, name: string): Promise<string> {
+  const { data, error } = await supabase.from('roles').select('id').eq('name', name).maybeSingle()
+  if (error) throw error
+  if (!data) throw new HubError(`The website has no ${name} role.`, 500)
+  return (data as any).id
+}
+
+/** Words for a name/email search, with the characters PostgREST filters treat specially removed. */
+function searchWords(value: unknown): string {
+  return (typeof value === 'string' ? value : '').replace(/[%*,()\\:"']/g, ' ').trim().slice(0, 60)
+}
+
+export interface Person { id: string; name: string; email: string }
+
+function person(row: any): Person {
+  const p = Array.isArray(row?.profiles) ? row.profiles[0] : row?.profiles ?? row
+  return { id: row.user_id ?? row.id, name: p?.full_name || p?.email || '', email: p?.email || '' }
+}
+
+async function classStudents(supabase: StudioDb, classId: string): Promise<Person[]> {
+  const { data, error } = await supabase
+    .from('class_members')
+    .select('user_id, roles:role_id(name), profiles:user_id(full_name, email)')
+    .eq('class_id', classId)
+  if (error) throw error
+  return ((data as any[]) || [])
+    .filter(m => (Array.isArray(m.roles) ? m.roles[0]?.name : m.roles?.name) === 'student')
+    .map(person)
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
 export type HubChange = { action: string; [key: string]: unknown }
 
 /** Apply one change from the Studio. Returns what the Studio shows or needs next. */
@@ -488,6 +521,61 @@ export async function changeClass(
         .single()
       if (error) throw error
       return { classId: session.class_id, materialId: (material as any).id }
+    }
+
+    case 'roster': {
+      // The class's students, for the class dialog's Students list.
+      const classId = id(body.classId, 'classId')
+      await classRow(supabase, classId)
+      return { classId, students: await classStudents(supabase, classId) }
+    }
+
+    case 'find-people': {
+      // Accounts to add, by name or email. Two letters at least, 20 at most.
+      const words = searchWords(body.query)
+      if (words.length < 2) return { people: [] }
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, full_name, email')
+        .or(`full_name.ilike.%${words}%,email.ilike.%${words}%`)
+        .order('full_name', { ascending: true })
+        .limit(20)
+      if (error) throw error
+      return { people: ((data as any[]) || []).map(person) }
+    }
+
+    case 'add-student': {
+      const classId = id(body.classId, 'classId')
+      const userId = id(body.userId, 'userId')
+      await classRow(supabase, classId)
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles').select('id').eq('id', userId).maybeSingle()
+      if (profileError) throw profileError
+      if (!profile) throw new HubError('That account no longer exists on the website.', 404)
+      const { data: existing, error: readError } = await supabase
+        .from('class_members').select('id').eq('class_id', classId).eq('user_id', userId).maybeSingle()
+      if (readError) throw readError
+      if (existing) return { classId, alreadyIn: true }
+      const { error } = await supabase
+        .from('class_members')
+        .insert({ class_id: classId, user_id: userId, role_id: await roleId(supabase, 'student') })
+      if (error) throw error
+      return { classId }
+    }
+
+    case 'remove-student': {
+      // Only the student membership goes; a teacher of the class stays.
+      const classId = id(body.classId, 'classId')
+      const userId = id(body.userId, 'userId')
+      await classRow(supabase, classId)
+      const { error } = await supabase
+        .from('class_members')
+        .delete()
+        .eq('class_id', classId)
+        .eq('user_id', userId)
+        .eq('role_id', await roleId(supabase, 'student'))
+      if (error) throw error
+      return { classId }
     }
 
     default:

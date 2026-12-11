@@ -135,6 +135,10 @@ Content-Type: application/json
 | `update-session` | `sessionId`, any of `start` + `end`, `mode` (null = the class's), `status`, `topic` |
 | `delete-session` | `sessionId` |
 | `add-recording` | `sessionId`, `url` (the class's shared Baidu folder link), optional `title`, `description` → a "recording" material on that session; the same link twice is a no-op |
+| `roster` | `classId` → `{ students: [{ id, name, email }] }`, students only, by name |
+| `find-people` | `query` (2+ letters, name or email) → `{ people: [{ id, name, email }] }`, at most 20 |
+| `add-student` | `classId`, `userId` → enrolls as a student; `alreadyIn: true` if already a member |
+| `remove-student` | `classId`, `userId` → removes the student membership only; a teacher of the class stays |
 
 Timetable changes use the same code as the dashboard calendar (`lib/classSchedule/operations.ts`), in the class's timezone. A refusal is `{ "error": "<sentence>" }` with 400, 404 for a missing class or session, or 409 when a mode is set before the migration.
 
