@@ -22,7 +22,7 @@ import { DaySessionsModal } from '@/components/dashboard/DaySessionsModal'
 import { ProblemSetModal } from '@/components/dashboard/ProblemSetModal'
 import { DoNextList } from '@/components/dashboard/DoNextList'
 import { HomeGuide } from '@/components/dashboard/HomeGuide'
-import type { TodoItem } from '@/lib/dashboard/todo'
+import type { TodoItem, WeekSummary } from '@/lib/dashboard/todo'
 import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
 import type { DashboardData, MonthRaw } from '@/lib/dashboard/dashboardServer'
 import { buildCalendarDays, computeDayStreak, monthRange, welcomeChallenges } from '@/lib/dashboard/clientViews'
@@ -31,56 +31,15 @@ import { TileHead } from '@/components/dashboard/TileHead'
 import { DEFAULT_PALETTE_ID, paletteById } from '@/lib/ui/paperCard'
 import { dashboardCardArt, dashboardCardFrame, type DashboardCardArt } from '@/lib/ui/dashboardCardArt'
 
-// ── Study Curve section with lang toggle ────────────────────────────────────
+// ── Study Curve, in the site's own language ─────────────────────────────────
+// It used to carry its own EN / 中文 switch, a second language control on a
+// page that already has one at the top right, and they could disagree.
 function StudyCurveSection({ userId }: { userId: string }) {
-  const [lang, setLang] = useState<'en' | 'zh'>('en')
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('lang') as 'en' | 'zh' | null
-      if (stored === 'en' || stored === 'zh') setLang(stored)
-    } catch (_) {}
-  }, [])
-
-  function switchLang(next: 'en' | 'zh') {
-    setLang(next)
-    try { localStorage.setItem('lang', next) } catch (_) {}
-  }
-
+  const { t, language } = useLanguage()
   return (
-    <div className="mb-8">
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900">
-            {lang === 'zh' ? '📊 我的学习曲线' : '📊 My Study Curve'}
-          </h2>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {lang === 'zh'
-              ? '按主题查看得分与完成度 — 点击主题查看挑战题'
-              : 'Score & completion breakdown by topic — click a topic to see challenges'}
-          </p>
-        </div>
-        {/* Language toggle */}
-        <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
-          <button
-            onClick={() => switchLang('en')}
-            className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-              lang === 'en' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            EN
-          </button>
-          <button
-            onClick={() => switchLang('zh')}
-            className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-              lang === 'zh' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            中文
-          </button>
-        </div>
-      </div>
-      <StudentStudyCurve userId={userId} lang={lang} />
+    <div>
+      <p className="text-sm text-gray-500 mb-3">{t('dash.studyCurveHint')}</p>
+      <StudentStudyCurve userId={userId} lang={language === 'zh' ? 'zh' : 'en'} />
     </div>
   )
 }
@@ -120,6 +79,7 @@ export default function DashboardPage() {
   const [openBubbles, setOpenBubbles] = useState(0)
   /** Students only: the Do next list, ordered on the server (lib/dashboard/todo.ts). */
   const [todo, setTodo] = useState<TodoItem[]>([])
+  const [week, setWeek] = useState<WeekSummary | null>(null)
 
   /*
     ── The welcome card's calendar ─────────────────────────────
@@ -229,6 +189,7 @@ export default function DashboardPage() {
         }
         setOpenBubbles(data.openBubbles)
         setTodo(data.todo ?? [])
+        setWeek(data.week ?? null)
         if (data.petRoom) {
           setPetRoomBgUrl(data.petRoom.bgUrl)
           setPetRoomFrameUrl(data.petRoom.frameUrl)
@@ -451,6 +412,8 @@ export default function DashboardPage() {
                 router.push(`/challenges/${c.id}`)
               }}
               openBubbles={openBubbles}
+              week={week}
+              streak={stats.dayStreak}
               palette={palette}
               onOpenProblem={id => router.push(`/challenges/${id}`)}
               onOpenBubbles={() => router.push('/bubble-room')}
@@ -522,54 +485,62 @@ export default function DashboardPage() {
           <HomeGuide paletteId={paletteId} />
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 auto-rows-fr mb-8">
-            <Card
-              surfaceImage={cardArt('challenges')}
-              surfaceFrame={cardFrame('challenges')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/challenges')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'challenges', value: stats.challengesCount, alt: t('nav.challenges') }]} palette={paletteId} />
-                <div className="text-lg font-bold text-gray-900">{t('nav.challenges')}</div>
-                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeChallenges')}</div>
-              </Card.Body>
-            </Card>
-            <Card
-              surfaceImage={cardArt('classes')}
-              surfaceFrame={cardFrame('classes')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/classes')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'classes', value: stats.classesCount, alt: t('nav.classes') }]} palette={paletteId} />
-                <div className="text-lg font-bold text-gray-900">{t('nav.classes')}</div>
-                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeClasses')}</div>
-              </Card.Body>
-            </Card>
-            <Card
-              surfaceImage={cardArt('bubble-room')}
-              surfaceFrame={cardFrame('bubble-room')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/bubble-room')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'bubble-room', value: openBubbles > 0 ? openBubbles : undefined, alt: t('nav.bubbleRoom') }]} palette={paletteId} />
-                <div className="text-lg font-bold text-gray-900">{t('nav.bubbleRoom')}</div>
-                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeBubble')}</div>
-              </Card.Body>
-            </Card>
-            <Card
-              surfaceImage={cardArt('explore')}
-              surfaceFrame={cardFrame('explore')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/classes/explore')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'explore', alt: t('dash.explore') }]} palette={paletteId} />
-                <div className="text-lg font-bold text-gray-900">{t('dash.explore')}</div>
-                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeExplore')}</div>
-              </Card.Body>
-            </Card>
+            <div className="flex flex-col">
+              <Card
+                surfaceImage={cardArt('challenges')}
+                surfaceFrame={cardFrame('challenges')}
+                className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+                onClick={() => router.push('/challenges')}
+              >
+                <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                  <TileHead items={[{ icon: 'challenges', value: stats.challengesCount, alt: t('nav.challenges') }]} palette={paletteId} />
+                  <div className="text-lg font-bold text-gray-900">{t('nav.challenges')}</div>
+                </Card.Body>
+              </Card>
+              <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeChallenges')}</p>
+            </div>
+            <div className="flex flex-col">
+              <Card
+                surfaceImage={cardArt('classes')}
+                surfaceFrame={cardFrame('classes')}
+                className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+                onClick={() => router.push('/classes')}
+              >
+                <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                  <TileHead items={[{ icon: 'classes', value: stats.classesCount, alt: t('nav.classes') }]} palette={paletteId} />
+                  <div className="text-lg font-bold text-gray-900">{t('nav.classes')}</div>
+                </Card.Body>
+              </Card>
+              <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeClasses')}</p>
+            </div>
+            <div className="flex flex-col">
+              <Card
+                surfaceImage={cardArt('bubble-room')}
+                surfaceFrame={cardFrame('bubble-room')}
+                className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+                onClick={() => router.push('/bubble-room')}
+              >
+                <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                  <TileHead items={[{ icon: 'bubble-room', value: openBubbles > 0 ? openBubbles : undefined, alt: t('nav.bubbleRoom') }]} palette={paletteId} />
+                  <div className="text-lg font-bold text-gray-900">{t('nav.bubbleRoom')}</div>
+                </Card.Body>
+              </Card>
+              <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeBubble')}</p>
+            </div>
+            <div className="flex flex-col">
+              <Card
+                surfaceImage={cardArt('explore')}
+                surfaceFrame={cardFrame('explore')}
+                className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+                onClick={() => router.push('/classes/explore')}
+              >
+                <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                  <TileHead items={[{ icon: 'explore', alt: t('dash.explore') }]} palette={paletteId} />
+                  <div className="text-lg font-bold text-gray-900">{t('dash.explore')}</div>
+                </Card.Body>
+              </Card>
+              <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeExplore')}</p>
+            </div>
         </div>
 
         {user && (
@@ -585,54 +556,60 @@ export default function DashboardPage() {
             on a phone, room last. */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 items-start mb-8">
           <div className="grid grid-cols-2 gap-4 sm:gap-6 auto-rows-fr">
-            <Card className="flex flex-col text-center hover:shadow-lg transition-shadow" surfaceImage={cardArt('total-score')} surfaceFrame={cardFrame('total-score')}>
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead
-                  items={[
-                    { icon: 'problem-points', value: stats.totalScore, alt: t('dash.totalScore') },
-                    { icon: 'ta-points', value: stats.taScore, alt: t('settings.taScore') },
-                  ]}
-                  palette={paletteId}
-                />
-                <div className="text-lg font-bold text-gray-900">
-                  {t('dash.totalScore')} <span className="text-gray-300">/</span>{' '}
-                  {t('settings.taScore')}
-                </div>
-                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeScore')}</div>
-              </Card.Body>
-            </Card>
-            <Card
-              surfaceImage={cardArt('shop')}
-              surfaceFrame={cardFrame('shop')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/shop')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead
-                  items={[
-                    { icon: 'shop-points', value: stats.spendableBalance, alt: t('dash.shopBalance') },
-                    { icon: 'shop-ta-points', value: stats.taBalance, alt: t('shop.taPoints') },
-                  ]}
-                  palette={paletteId}
-                />
-                <div className="text-lg font-bold text-gray-900">
-                  {t('dash.shopBalance')} <span className="text-gray-300">/</span> {t('shop.taPoints')}
-                </div>
-                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeShop')}</div>
-              </Card.Body>
-            </Card>
-            <Card
-              surfaceImage={cardArt('decorations')}
-              surfaceFrame={cardFrame('decorations')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/decorations')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'decorations', alt: t('nav.decorations') }]} palette={paletteId} />
-                <div className="text-lg font-bold text-gray-900">{t('nav.decorations')}</div>
-                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeDecorations')}</div>
-              </Card.Body>
-            </Card>
+            <div className="flex flex-col">
+              <Card className="flex flex-col text-center hover:shadow-lg transition-shadow" surfaceImage={cardArt('total-score')} surfaceFrame={cardFrame('total-score')}>
+                <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                  <TileHead
+                    items={[
+                      { icon: 'problem-points', value: stats.totalScore, alt: t('dash.totalScore') },
+                      { icon: 'ta-points', value: stats.taScore, alt: t('settings.taScore') },
+                    ]}
+                    palette={paletteId}
+                  />
+                  <div className="text-lg font-bold text-gray-900">
+                    {t('dash.totalScore')} <span className="text-gray-300">/</span>{' '}
+                    {t('settings.taScore')}
+                  </div>
+                </Card.Body>
+              </Card>
+              <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeScore')}</p>
+            </div>
+            <div className="flex flex-col">
+              <Card
+                surfaceImage={cardArt('shop')}
+                surfaceFrame={cardFrame('shop')}
+                className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+                onClick={() => router.push('/shop')}
+              >
+                <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                  <TileHead
+                    items={[
+                      { icon: 'shop-points', value: stats.spendableBalance, alt: t('dash.shopBalance') },
+                      { icon: 'shop-ta-points', value: stats.taBalance, alt: t('shop.taPoints') },
+                    ]}
+                    palette={paletteId}
+                  />
+                  <div className="text-lg font-bold text-gray-900">
+                    {t('dash.shopBalance')} <span className="text-gray-300">/</span> {t('shop.taPoints')}
+                  </div>
+                </Card.Body>
+              </Card>
+              <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeShop')}</p>
+            </div>
+            <div className="flex flex-col">
+              <Card
+                surfaceImage={cardArt('decorations')}
+                surfaceFrame={cardFrame('decorations')}
+                className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+                onClick={() => router.push('/decorations')}
+              >
+                <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                  <TileHead items={[{ icon: 'decorations', alt: t('nav.decorations') }]} palette={paletteId} />
+                  <div className="text-lg font-bold text-gray-900">{t('nav.decorations')}</div>
+                </Card.Body>
+              </Card>
+              <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeDecorations')}</p>
+            </div>
           </div>
           <div
             id="pet-area"

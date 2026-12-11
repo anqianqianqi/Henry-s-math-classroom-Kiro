@@ -69,3 +69,32 @@ export function buildTodo(
     || a.title.localeCompare(b.title))
   return items.slice(0, TODO_LIMIT)
 }
+
+export interface WeekSummary {
+  /** Problems set so far this week (Sunday to today). */
+  set: number
+  handedIn: number
+  fullMarks: number
+}
+
+/** The school week so far, Sunday first like the calendar. */
+export function buildWeek(
+  problems: TodoProblem[],
+  marks: Record<string, number | null>,
+  today: string,
+): WeekSummary {
+  const d = new Date(`${today}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay())
+  const weekStart = d.toISOString().slice(0, 10)
+  const week: WeekSummary = { set: 0, handedIn: 0, fullMarks: 0 }
+  const seen = new Set<string>()
+  for (const p of problems) {
+    if (seen.has(p.id) || p.challenge_date < weekStart || p.challenge_date > today) continue
+    seen.add(p.id)
+    week.set++
+    const submitted = Object.prototype.hasOwnProperty.call(marks, p.id)
+    if (submitted) week.handedIn++
+    if (problemStatus({ submitted, points: submitted ? marks[p.id] : null, maxPoints: p.max_points }) === 'done') week.fullMarks++
+  }
+  return week
+}

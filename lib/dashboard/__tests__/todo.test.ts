@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTodo, TODO_LIMIT } from '../todo'
+import { buildTodo, buildWeek, TODO_LIMIT } from '../todo'
 
 const today = '2026-12-11'
 const p = (id: string, date: string, max: number | null = 10) => ({ id, title: id.toUpperCase(), challenge_date: date, max_points: max })
@@ -32,5 +32,17 @@ describe('buildTodo', () => {
   it('keeps the list short and ignores duplicate rows', () => {
     const many = Array.from({ length: 20 }, (_, i) => p(`x${i}`, '2026-12-10'))
     expect(buildTodo([...many, ...many], {}, today)).toHaveLength(TODO_LIMIT)
+  })
+})
+
+describe('buildWeek', () => {
+  it('counts Sunday to today: set, handed in, full marks', () => {
+    // 2026-12-11 is a Friday, so the week starts Sunday 2026-12-06.
+    const week = buildWeek(
+      [p('sat', '2026-12-05'), p('sun', '2026-12-06'), p('wed', '2026-12-09'), p('fri', today), p('next', '2026-12-12')],
+      { sun: 10, wed: 4 },
+      today,
+    )
+    expect(week).toEqual({ set: 3, handedIn: 2, fullMarks: 1 })
   })
 })

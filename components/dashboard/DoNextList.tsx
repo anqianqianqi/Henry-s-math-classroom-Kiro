@@ -5,13 +5,20 @@
  *
  * Sits in the welcome card's left column, where the problem list used to be,
  * so the first thing a student reads after the greeting is what to work on.
- * The order comes from lib/dashboard/todo.ts; this only draws it.
+ *
+ * Built to invite a start rather than list a backlog: the week's progress on
+ * top, ONE item shown large with a big button, then at most three more rows.
+ * Everything else waits behind "+N more". A first look with a real account
+ * showed ten comment rows stacked down the card, which read as a pile of
+ * chores. Problems come first in the order from lib/dashboard/todo.ts; unread
+ * comments and open questions follow them.
  */
 
+import { useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import type { TranslationKey } from '@/lib/i18n/catalog'
 import { raiseVars, type PaperPalette } from '@/lib/ui/paperCard'
-import type { TodoItem, TodoKind } from '@/lib/dashboard/todo'
+import type { TodoItem, TodoKind, WeekSummary } from '@/lib/dashboard/todo'
 
 const KIND_LABEL: Record<TodoKind, TranslationKey> = {
   fix: 'dash.todoFix',
@@ -20,126 +27,170 @@ const KIND_LABEL: Record<TodoKind, TranslationKey> = {
 }
 const KIND_MARK: Record<TodoKind, string> = { fix: '✏️', today: '🎯', late: '⏰' }
 
+/** Rows shown under the big one before "+N more". */
+const MORE_ROWS = 3
+
 export interface DoNextComment { id: string; title: string; submissionId?: string }
 
 export interface DoNextListProps {
   items: TodoItem[]
-  /** Unread teacher comments on work not already in `items`. Shown first. */
+  /** Unread teacher comments on work not already in `items`. Shown after the problems. */
   newComments?: DoNextComment[]
   onOpenComment?: (c: DoNextComment) => void
   openBubbles: number
+  week?: WeekSummary | null
+  streak?: number
   palette: PaperPalette
   onOpenProblem: (id: string) => void
   onOpenBubbles: () => void
   onMoreProblems: () => void
 }
 
+interface Row {
+  key: string
+  mark: string
+  label: string
+  detail?: string | null
+  title: string
+  action: string
+  onClick: () => void
+}
+
 export function DoNextList({
-  items, newComments = [], onOpenComment, openBubbles, palette, onOpenProblem, onOpenBubbles, onMoreProblems,
+  items, newComments = [], onOpenComment, openBubbles, week, streak = 0,
+  palette, onOpenProblem, onOpenBubbles, onMoreProblems,
 }: DoNextListProps) {
   const { t, language } = useLanguage()
+  const [expanded, setExpanded] = useState(false)
 
   // Noon, not midnight: a bare date parses as UTC and shows the day before west of Greenwich.
   const shortDate = (ds: string) => new Date(`${ds}T12:00:00`).toLocaleDateString(
     language === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' })
 
+  const rows: Row[] = [
+    ...items.map(item => ({
+      key: item.id,
+      mark: KIND_MARK[item.kind],
+      label: t(KIND_LABEL[item.kind]),
+      detail: item.kind === 'fix'
+        ? t('dash.todoFixMark', { points: item.points ?? 0, max: item.maxPoints ?? 0 })
+        : item.kind === 'late'
+          ? t('dash.todoLateDate', { date: shortDate(item.challenge_date) })
+          : null,
+      title: item.title,
+      action: item.kind === 'fix' ? t('dash.todoFix') : t('dash.todoStart'),
+      onClick: () => onOpenProblem(item.id),
+    })),
+    ...newComments.map(c => ({
+      key: `comment-${c.id}`,
+      mark: '💬',
+      label: t('dash.newComment'),
+      title: c.title,
+      action: t('dash.todoRead'),
+      onClick: () => onOpenComment?.(c),
+    })),
+    ...(openBubbles > 0 ? [{
+      key: 'bubbles',
+      mark: '🫧',
+      label: t('nav.bubbleRoom'),
+      title: t('dash.todoBubbles', { count: openBubbles }),
+      action: t('dash.todoOpen'),
+      onClick: onOpenBubbles,
+    }] : []),
+  ]
+
+  const [hero, ...rest] = rows
+  const shown = expanded ? rest : rest.slice(0, MORE_ROWS)
+  const hidden = rest.length - MORE_ROWS
   const rowStyle = { backgroundColor: palette.chip, borderColor: palette.rule, ...raiseVars(palette) }
-  const empty = items.length === 0 && newComments.length === 0 && openBubbles === 0
+  const pct = week && week.set > 0 ? Math.round((week.handedIn / week.set) * 100) : 0
 
   return (
     <div>
-      <p className="text-[11px] font-bold uppercase tracking-widest" style={{ color: palette.ink3 }}>
+      {/* ── This week: a bar that fills as work goes in, and the streak ── */}
+      <div className="mb-3">
+        <div className="flex items-center justify-between gap-2 text-xs mb-1" style={{ color: palette.ink2 }}>
+          <span className="font-semibold">
+            {week && week.set > 0
+              ? t('dash.weekProgress', { done: week.handedIn, set: week.set })
+              : t('dash.weekNone')}
+          </span>
+          {streak > 0 && <span className="font-semibold whitespace-nowrap">{t('dash.streak', { days: streak })}</span>}
+        </div>
+        {week && week.set > 0 && (
+          <div className="h-2 rounded-full overflow-hidden" style={{ background: palette.todo }}
+            role="progressbar" aria-valuemin={0} aria-valuemax={week.set} aria-valuenow={week.handedIn}>
+            <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: palette.doneInk }} />
+          </div>
+        )}
+      </div>
+
+      <p className="text-[11px] font-bold uppercase tracking-widest mb-2" style={{ color: palette.ink3 }}>
         {t('dash.doNext')}
       </p>
-      <p className="text-xs mb-2" style={{ color: palette.ink2 }}>{t('dash.doNextHint')}</p>
 
-      {empty ? (
-        <div className="text-sm rounded-xl border px-4 py-3" style={{ backgroundColor: palette.chipDone, borderColor: palette.rule, color: palette.doneInk }}>
-          <span className="text-2xl block mb-1" aria-hidden="true">🎉</span>
+      {!hero ? (
+        <div className="text-sm rounded-xl border px-4 py-4 text-center" style={{ backgroundColor: palette.chipDone, borderColor: palette.rule, color: palette.doneInk }}>
+          <span className="text-3xl block mb-1" aria-hidden="true">🎉</span>
           <span className="font-semibold block">{t('dash.todoAllDone')}</span>
           <span className="text-xs block mt-0.5">{t('dash.todoAllDoneHint')}</span>
-          <button type="button" onClick={onMoreProblems} className="text-xs mt-2 underline">
+          <button type="button" onClick={onMoreProblems}
+            className="mt-3 text-sm font-semibold px-4 py-1.5 rounded-full"
+            style={{ background: palette.doneInk, color: palette.chipDone }}>
             {t('dash.todoPractice')} →
           </button>
         </div>
       ) : (
-        <ol className="flex flex-col gap-2">
-          {newComments.map(c => (
-            <li key={`comment-${c.id}`}>
-              <button
-                type="button"
-                onClick={() => onOpenComment?.(c)}
-                className="paper-raise text-left rounded-xl px-3 py-2.5 flex items-center gap-3 border w-full"
-                style={rowStyle}
-              >
-                <span className="shrink-0 text-lg" aria-hidden="true">💬</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[10px] font-bold uppercase tracking-widest mb-0.5" style={{ color: palette.ink3 }}>
-                    {t('dash.newComment')}
-                  </span>
-                  <span className="block font-semibold text-sm truncate" style={{ color: palette.ink }}>{c.title}</span>
-                </span>
-                <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full"
-                  style={{ background: palette.todo, color: palette.ink }}>
-                  {t('dash.todoOpen')} →
-                </span>
-              </button>
-            </li>
-          ))}
-          {items.map((item, i) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => onOpenProblem(item.id)}
-                className="paper-raise text-left rounded-xl px-3 py-2.5 flex items-center gap-3 border w-full"
-                style={rowStyle}
-              >
-                <span className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
-                  style={{ background: palette.todo, color: palette.ink2 }} aria-hidden="true">
-                  {i + 1}
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: palette.ink3 }}>
-                      <span aria-hidden="true">{KIND_MARK[item.kind]} </span>{t(KIND_LABEL[item.kind])}
+        <>
+          {/* ── The one to do now, large ── */}
+          <button
+            type="button"
+            onClick={hero.onClick}
+            className="paper-raise text-left rounded-2xl px-4 py-4 border w-full mb-2"
+            style={rowStyle}
+          >
+            <span className="block text-[10px] font-bold uppercase tracking-widest mb-1" style={{ color: palette.ink3 }}>
+              {t('dash.nextUp')} · <span aria-hidden="true">{hero.mark} </span>{hero.label}
+              {hero.detail && <span className="normal-case tracking-normal font-normal"> · {hero.detail}</span>}
+            </span>
+            <span className="block font-semibold text-lg leading-snug mb-3" style={{ color: palette.ink }}>{hero.title}</span>
+            <span className="inline-block text-sm font-bold px-5 py-2 rounded-full"
+              style={{ background: palette.doneInk, color: palette.chipDone }}>
+              {hero.action} →
+            </span>
+          </button>
+
+          {/* ── Then a few more, quietly ── */}
+          {shown.length > 0 && (
+            <ol className="flex flex-col gap-1.5">
+              {shown.map(r => (
+                <li key={r.key}>
+                  <button
+                    type="button"
+                    onClick={r.onClick}
+                    className="paper-raise text-left rounded-xl px-3 py-2 flex items-center gap-2.5 border w-full"
+                    style={rowStyle}
+                  >
+                    <span className="shrink-0 text-base" aria-hidden="true">{r.mark}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[10px] font-bold uppercase tracking-widest" style={{ color: palette.ink3 }}>
+                        {r.label}{r.detail && <span className="normal-case tracking-normal font-normal"> · {r.detail}</span>}
+                      </span>
+                      <span className="block font-semibold text-sm truncate" style={{ color: palette.ink }}>{r.title}</span>
                     </span>
-                    <span className="text-[10px]" style={{ color: palette.ink3 }}>
-                      {item.kind === 'fix'
-                        ? t('dash.todoFixMark', { points: item.points ?? 0, max: item.maxPoints ?? 0 })
-                        : item.kind === 'late'
-                          ? t('dash.todoLateDate', { date: shortDate(item.challenge_date) })
-                          : null}
-                    </span>
-                  </span>
-                  <span className="block font-semibold text-sm truncate" style={{ color: palette.ink }}>{item.title}</span>
-                </span>
-                <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full"
-                  style={{ background: palette.todo, color: palette.ink }}>
-                  {item.kind === 'fix' ? t('dash.todoFix') : t('dash.todoStart')} →
-                </span>
-              </button>
-            </li>
-          ))}
-          {openBubbles > 0 && (
-            <li>
-              <button
-                type="button"
-                onClick={onOpenBubbles}
-                className="paper-raise text-left rounded-xl px-3 py-2.5 flex items-center gap-3 border w-full"
-                style={rowStyle}
-              >
-                <span className="shrink-0 text-lg" aria-hidden="true">💬</span>
-                <span className="flex-1 min-w-0 text-sm" style={{ color: palette.ink }}>
-                  {t('dash.todoBubbles', { count: openBubbles })}
-                </span>
-                <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full"
-                  style={{ background: palette.todo, color: palette.ink }}>
-                  {t('dash.todoOpen')} →
-                </span>
-              </button>
-            </li>
+                    <span className="shrink-0 text-[11px] font-semibold" style={{ color: palette.ink2 }}>{r.action} →</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
           )}
-        </ol>
+          {hidden > 0 && (
+            <button type="button" onClick={() => setExpanded(v => !v)}
+              className="text-[11px] mt-2 pl-1 text-left block" style={{ color: palette.ink3 }}>
+              {expanded ? `▲ ${t('dash.showLess')}` : `▼ ${t('dash.showMore', { count: hidden })}`}
+            </button>
+          )}
+        </>
       )}
     </div>
   )

@@ -15,7 +15,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { schoolDateString } from '@/lib/utils/timezone'
-import { buildTodo, TODO_LOOKBACK_DAYS, type TodoItem } from '@/lib/dashboard/todo'
+import { buildTodo, buildWeek, TODO_LOOKBACK_DAYS, type TodoItem, type WeekSummary } from '@/lib/dashboard/todo'
 
 type Db = SupabaseClient<any>
 type Row = Record<string, any>
@@ -85,6 +85,8 @@ export interface DashboardData {
   today: TodayData
   /** Students only: what to work on next, in order. Empty for teachers. */
   todo: TodoItem[]
+  /** Students only: this week so far, for the progress bar over Do next. */
+  week: WeekSummary | null
   /** null for teachers: their calendar carries no problems. */
   assignedChallengeIds: string[] | null
   month: MonthRaw
@@ -262,8 +264,8 @@ async function loadStudentToday(db: Db, userId: string, assignedIds: string[]): 
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Assigned problems from the last two weeks up to today, with the reader's marks. See todo.ts. */
-async function loadStudentTodo(db: Db, userId: string, assignedIds: string[]): Promise<TodoItem[]> {
-  if (assignedIds.length === 0) return []
+async function loadStudentTodo(db: Db, userId: string, assignedIds: string[]): Promise<{ todo: TodoItem[]; week: WeekSummary | null }> {
+  if (assignedIds.length === 0) return { todo: [], week: null }
   const today = schoolDateString()
   try {
     const { data: problems } = await db
@@ -272,16 +274,16 @@ async function loadStudentTodo(db: Db, userId: string, assignedIds: string[]): P
       .gte('challenge_date', shiftDate(today, -TODO_LOOKBACK_DAYS))
       .lte('challenge_date', today)
     const rows = (problems || []) as Row[]
-    if (rows.length === 0) return []
+    if (rows.length === 0) return { todo: [], week: null }
     const { data: subs } = await db
       .from('challenge_submissions').select('challenge_id, points')
       .eq('user_id', userId).in('challenge_id', rows.map(r => r.id))
     const marks: Record<string, number | null> = {}
     for (const s of (subs || []) as Row[]) marks[s.challenge_id] = s.points ?? null
-    return buildTodo(rows as any, marks, today)
+    return { todo: buildTodo(rows as any, marks, today), week: buildWeek(rows as any, marks, today) }
   } catch {
     // The list is a convenience: the calendar still shows everything.
-    return []
+    return { todo: [], week: null }
   }
 }
 
@@ -438,13 +440,13 @@ export async function loadDashboard(
     ])
     return {
       ...base, stats: null, submissionTimes: [], openBubbles: 0, petRoom: null,
-      today, todo: [], assignedChallengeIds: null, month, classes,
+      today, todo: [], week: null, assignedChallengeIds: null, month, classes,
     }
   }
 
   // Round 2: everything for a student, side by side.
   const assigned = await loadAssignedChallengeIds(db, classIds, userId)
-  const [statsResult, today, todo, month, petRoom, openBubbles, classes] = await Promise.all([
+  const [statsResult, today, todoResult, month, petRoom, openBubbles, classes] = await Promise.all([
     loadStudentStats(db, userId, classIds, assigned.classAssigned),
     loadStudentToday(db, userId, assigned.all),
     loadStudentTodo(db, userId, assigned.all),
@@ -461,7 +463,8 @@ export async function loadDashboard(
     openBubbles,
     petRoom,
     today,
-    todo,
+    todo: todoResult.todo,
+    week: todoResult.week,
     assignedChallengeIds: assigned.all,
     month,
     classes,

@@ -323,9 +323,11 @@ export default function StudentStudyCurve({ userId, lang = 'en' }: { userId: str
   }
 
   const gradedTags = tagStats.filter(t => t.avgScorePct !== null)
-  const weakest = gradedTags.slice(0, 2)
+  const weakest = gradedTags.slice(0, 1)
   const strongest = gradedTags.length > 0 ? gradedTags[gradedTags.length - 1] : null
-  const lowCompletion = tagStats.filter(t => t.completionPct < 60 && t.totalAssigned >= 2).slice(0, 2)
+  // One focus, one to finish, one well done: five lines of advice was more than
+  // anyone read (seen on a real account, 2026-12-11).
+  const lowCompletion = tagStats.filter(t => t.completionPct < 60 && t.totalAssigned >= 2).slice(0, 1)
 
   const visibleTags = showAllTags ? tagStats : tagStats.slice(0, COLLAPSED_TAG_COUNT)
   const hiddenCount = tagStats.length - COLLAPSED_TAG_COUNT

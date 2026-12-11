@@ -114,11 +114,17 @@ export const dashboard = {
   'dash.todoBubbles': { en: '{count} of your questions waiting for answers', zh: '你有 {count} 个问题在等回答' },
   'dash.todoAllDone': { en: 'All caught up!', zh: '全部完成了！' },
   'dash.todoAllDoneHint': { en: 'Nothing due. Try an extra problem or help someone in the Bubble Room.', zh: '没有要交的题。可以多做一道题，或者去泡泡问答室帮帮同学。' },
+  'dash.todoRead': { en: 'Read', zh: '查看' },
+  'dash.nextUp': { en: 'Next up', zh: '下一个' },
+  'dash.weekProgress': { en: 'This week: {done} of {set} handed in', zh: '本周：已交 {done}/{set}' },
+  'dash.weekNone': { en: 'Nothing set yet this week', zh: '本周还没有布置题目' },
+  'dash.streak': { en: '🔥 {days}-day streak', zh: '🔥 连续 {days} 天' },
   'dash.todoPractice': { en: 'More problems', zh: '更多题目' },
 
   // ── Card sections and what each card is for ──────────────
   'dash.sectionLearn': { en: 'Learn', zh: '学习' },
   'dash.sectionProgress': { en: 'My progress', zh: '我的进度' },
+  'dash.studyCurveHint': { en: 'How you are doing in each topic. Tap a topic to see its problems.', zh: '你在每个主题上的表现，点一个主题查看它的题目。' },
   'dash.sectionRewards': { en: 'Rewards & pet', zh: '奖励和宠物' },
   'dash.purposeChallenges': { en: 'Every problem your teacher has set you', zh: '老师布置给你的所有题目' },
   'dash.purposeClasses': { en: 'Your classes, materials and homework', zh: '你的班级、资料和作业' },
