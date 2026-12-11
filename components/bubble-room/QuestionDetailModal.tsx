@@ -35,6 +35,8 @@ import { ThankResponderBar } from './ThankResponderBar'
 import { canAnswerBubble } from '@/lib/utils/bubbleAnswerPermission'
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+/** How often to re-read responses when the live connection is down. */
+const RESPONSE_POLL_MS = 5_000
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 
 export interface QuestionDetailModalProps {
@@ -96,17 +98,103 @@ export function QuestionDetailModal({
   // domain. When the channel does not come up, fall back to re-reading the
   // responses on a timer: slower than live, but the replies do arrive.
   const [realtimeDown, setRealtimeDown] = useState(false)
-  const [pollTick, setPollTick] = useState(0)
 
   const supabase = createClient()
   const { t, language } = useLanguage()
   const local = useOnDemandTranslation('question', question.id, question, language)
 
+  // Reads every response for this question, with names, roles and badges.
+  // Used on open, when Realtime reports a new response, and on each poll
+  // while Realtime is unavailable.
+  async function loadResponses() {
+    const supabaseClient = createClient()
+    const { data, error } = await supabaseClient
+      .from('bubble_room_responses')
+      .select(`
+        id,
+        question_id,
+        user_id,
+        text,
+        text_en,
+        text_zh,
+        text_lang,
+        image_url,
+        created_at,
+        profiles:user_id ( full_name, nickname )
+      `)
+      .eq('question_id', question.id)
+      .order('created_at', { ascending: true })
+
+    if (!error && data) {
+      // Batch-resolve teacher roles
+      const responderIds = [...new Set(data.map((r: any) => r.user_id))]
+      let teacherIds = new Set<string>()
+      if (responderIds.length > 0) {
+        const { data: roleRows } = await supabaseClient
+          .from('user_roles')
+          .select('user_id, roles ( name )')
+          .in('user_id', responderIds)
+          .is('class_id', null)
+        teacherIds = new Set(
+          (roleRows ?? [])
+            .filter((r: any) => r.roles?.name === 'teacher' || r.roles?.name === 'administrator')
+            .map((r: any) => r.user_id),
+        )
+      }
+
+      // Keep the badges already on screen until the fresh ones arrive, so a
+      // poll every few seconds does not make them flicker.
+      setResponses((prev) => {
+        const shownBadges = new Map(prev.map((r) => [r.user_id, r.responder_badges]))
+        return data.map((row: any): BubbleResponse => ({
+          id: row.id,
+          question_id: row.question_id,
+          user_id: row.user_id,
+          text: row.text,
+          text_en: row.text_en ?? null,
+          text_zh: row.text_zh ?? null,
+          text_lang: row.text_lang ?? null,
+          image_url: row.image_url ?? null,
+          created_at: row.created_at,
+          responder_display_name: row.profiles?.nickname ?? row.profiles?.full_name ?? 'Unknown',
+          responder_role: teacherIds.has(row.user_id) ? 'teacher' : 'student',
+          responder_badges: shownBadges.get(row.user_id) ?? [],
+        }))
+      })
+
+      // Batch-fetch active badges for all responders
+      if (responderIds.length > 0) {
+        const supabaseClient2 = createClient()
+        const { data: badgeRows } = await supabaseClient2
+          .from('user_badges')
+          .select('user_id, badge:badge_definitions(slug, name, emoji, color)')
+          .in('user_id', responderIds)
+          .is('revoked_at', null)
+
+        if (badgeRows?.length) {
+          const badgesByUser = new Map<string, Array<{ slug: string; name: string; emoji: string; color: string }>>()
+          for (const br of badgeRows) {
+            const b = br.badge as any
+            if (!b) continue
+            const list = badgesByUser.get(br.user_id) ?? []
+            list.push({ slug: b.slug, name: b.name, emoji: b.emoji, color: b.color })
+            badgesByUser.set(br.user_id, list)
+          }
+          setResponses((prev) =>
+            prev.map((r) => ({ ...r, responder_badges: badgesByUser.get(r.user_id) ?? [] })),
+          )
+        }
+      }
+    }
+    setLoadingResponses(false)
+  }
+  const loadResponsesRef = useRef(loadResponses)
+  loadResponsesRef.current = loadResponses
+
   // ── On mount: record view + fetch responses + open Realtime channel ──────
   useEffect(() => {
     // Fire-and-forget engagement tracking (Req: engagement scoring).
-    // Once per question — this effect re-runs on every poll when Realtime is
-    // unavailable, and a view recorded every fifteen seconds is not a view.
+    // Once per question, even if this effect re-runs.
     if (viewedQuestionRef.current !== question.id) {
       viewedQuestionRef.current = question.id
       recordView(question.id).catch(() => {})
@@ -151,85 +239,7 @@ export function QuestionDetailModal({
     }
 
     // Fetch existing responses directly via client — no Server Action round-trip
-    ;(async () => {
-      const supabaseClient = createClient()
-      const { data, error } = await supabaseClient
-        .from('bubble_room_responses')
-        .select(`
-          id,
-          question_id,
-          user_id,
-          text,
-          text_en,
-          text_zh,
-          text_lang,
-          image_url,
-          created_at,
-          profiles:user_id ( full_name, nickname )
-        `)
-        .eq('question_id', question.id)
-        .order('created_at', { ascending: true })
-
-      if (!error && data) {
-        // Batch-resolve teacher roles
-        const responderIds = [...new Set(data.map((r: any) => r.user_id))]
-        let teacherIds = new Set<string>()
-        if (responderIds.length > 0) {
-          const { data: roleRows } = await supabaseClient
-            .from('user_roles')
-            .select('user_id, roles ( name )')
-            .in('user_id', responderIds)
-            .is('class_id', null)
-          teacherIds = new Set(
-            (roleRows ?? [])
-              .filter((r: any) => r.roles?.name === 'teacher' || r.roles?.name === 'administrator')
-              .map((r: any) => r.user_id),
-          )
-        }
-
-        setResponses(
-          data.map((row: any): BubbleResponse => ({
-            id: row.id,
-            question_id: row.question_id,
-            user_id: row.user_id,
-            text: row.text,
-            text_en: row.text_en ?? null,
-            text_zh: row.text_zh ?? null,
-            text_lang: row.text_lang ?? null,
-            image_url: row.image_url ?? null,
-            created_at: row.created_at,
-            responder_display_name: row.profiles?.nickname ?? row.profiles?.full_name ?? 'Unknown',
-            responder_role: teacherIds.has(row.user_id) ? 'teacher' : 'student',
-            responder_badges: [],
-          })),
-        )
-
-        // Batch-fetch active badges for all responders
-        if (responderIds.length > 0) {
-          const supabaseClient2 = createClient()
-          const { data: badgeRows } = await supabaseClient2
-            .from('user_badges')
-            .select('user_id, badge:badge_definitions(slug, name, emoji, color)')
-            .in('user_id', responderIds)
-            .is('revoked_at', null)
-
-          if (badgeRows?.length) {
-            const badgesByUser = new Map<string, Array<{ slug: string; name: string; emoji: string; color: string }>>()
-            for (const br of badgeRows) {
-              const b = br.badge as any
-              if (!b) continue
-              const list = badgesByUser.get(br.user_id) ?? []
-              list.push({ slug: b.slug, name: b.name, emoji: b.emoji, color: b.color })
-              badgesByUser.set(br.user_id, list)
-            }
-            setResponses((prev) =>
-              prev.map((r) => ({ ...r, responder_badges: badgesByUser.get(r.user_id) ?? [] })),
-            )
-          }
-        }
-      }
-      setLoadingResponses(false)
-    })()
+    loadResponses()
 
     // Supabase Realtime: listen for response INSERT / DELETE
     const channel = supabase
@@ -242,54 +252,10 @@ export function QuestionDetailModal({
           table: 'bubble_room_responses',
           filter: `question_id=eq.${question.id}`,
         },
-        async (payload) => {
-          // Re-fetch to get joined profile data, but skip if already present (optimistic)
-          const supabaseClient = createClient()
-          const { data, error } = await supabaseClient
-            .from('bubble_room_responses')
-            .select(`
-              id,
-              question_id,
-              user_id,
-              text,
-              created_at,
-              profiles:user_id ( full_name, nickname )
-            `)
-            .eq('question_id', question.id)
-            .order('created_at', { ascending: true })
-
-          if (!error && data) {
-            const responderIds = [...new Set(data.map((r: any) => r.user_id))]
-            let teacherIds = new Set<string>()
-            if (responderIds.length > 0) {
-              const { data: roleRows } = await supabaseClient
-                .from('user_roles')
-                .select('user_id, roles ( name )')
-                .in('user_id', responderIds)
-                .is('class_id', null)
-              teacherIds = new Set(
-                (roleRows ?? [])
-                  .filter((r: any) => r.roles?.name === 'teacher' || r.roles?.name === 'administrator')
-                  .map((r: any) => r.user_id),
-              )
-            }
-            setResponses(
-              data.map((row: any): BubbleResponse => ({
-                id: row.id,
-                question_id: row.question_id,
-                user_id: row.user_id,
-                text: row.text,
-            text_en: row.text_en ?? null,
-            text_zh: row.text_zh ?? null,
-            text_lang: row.text_lang ?? null,
-                image_url: row.image_url ?? null,
-                created_at: row.created_at,
-                responder_display_name: row.profiles?.nickname ?? row.profiles?.full_name ?? 'Unknown',
-                responder_role: teacherIds.has(row.user_id) ? 'teacher' : 'student',
-                responder_badges: [],
-              })),
-            )
-          }
+        () => {
+          // Re-read the whole list so the new response arrives with its name,
+          // role, translations and badges, same as on open.
+          loadResponsesRef.current()
         },
       )
       .on(
@@ -319,12 +285,16 @@ export function QuestionDetailModal({
       clearTimeout(graceTimer)
       supabase.removeChannel(channel)
     }
-  }, [question.id, pollTick])
+  }, [question.id])
 
-  // Re-read responses on a timer for as long as Realtime is unavailable.
+  // Re-read responses every few seconds for as long as Realtime is
+  // unavailable. Skipped while the tab is in the background.
   useEffect(() => {
     if (!realtimeDown) return
-    const interval = setInterval(() => setPollTick((tick) => tick + 1), 15_000)
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      loadResponsesRef.current()
+    }, RESPONSE_POLL_MS)
     return () => clearInterval(interval)
   }, [realtimeDown])
 

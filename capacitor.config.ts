@@ -5,8 +5,11 @@ const config: CapacitorConfig = {
   appName: "Henry's Math Classroom",
   webDir: 'out',
   server: {
-    url: 'https://henry-s-math-classroom-kiro-6nasvwiic.vercel.app',
-    cleartext: true
+    // The live domain, not the vercel.app address: *.vercel.app is blocked in
+    // mainland China, and only this domain gets the same-origin Supabase route
+    // that China Mobile can reach (lib/supabase/client.ts).
+    url: 'https://henrymathclassroom.com',
+    cleartext: false
   },
   ios: {
     contentInset: 'always'

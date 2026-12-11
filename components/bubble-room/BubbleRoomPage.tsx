@@ -32,6 +32,9 @@ import { TAStatusModal } from './TAStatusModal'
 import { AssignedToMeTray } from './AssignedToMeTray'
 import { MyBubblesPanel } from './MyBubblesPanel'
 
+/** How often to reload the room when the live connection is down. */
+const ROOM_POLL_MS = 8_000
+
 export interface BubbleRoomPageProps {
   initialQuestions: BubbleQuestion[]
   currentUserId: string
@@ -140,7 +143,11 @@ export function BubbleRoomPage({
 
   useEffect(() => {
     if (!realtimeDown) return
-    const interval = setInterval(() => router.refresh(), 20_000)
+    // Every few seconds, and not while the tab is in the background.
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      router.refresh()
+    }, ROOM_POLL_MS)
     return () => clearInterval(interval)
   }, [realtimeDown, router])
 

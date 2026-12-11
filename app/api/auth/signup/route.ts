@@ -9,6 +9,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { Resend } from 'resend'
+import { buildEmailLink, emailSiteOriginFromEnv } from '@/lib/auth/emailLinks'
 
 export const dynamic = 'force-dynamic'
 
@@ -113,13 +114,20 @@ export async function POST(request: Request) {
       },
     })
 
-    if (linkError || !linkData?.properties?.action_link) {
+    if (linkError || !linkData?.properties?.hashed_token) {
       console.error('[signup] generateLink error:', linkError)
       // Account created but email failed — still return success, user can request resend
       return NextResponse.json({ ok: true, emailSent: false })
     }
 
-    const confirmationUrl = linkData.properties.action_link
+    // Link to our own domain, not Supabase's verify address, which China
+    // cannot open (see lib/auth/emailLinks.ts).
+    const confirmationUrl = buildEmailLink(
+      emailSiteOriginFromEnv(request.url),
+      linkData.properties.hashed_token,
+      'signup',
+      '/dashboard'
+    )
 
     // Send email via Resend
     const resend = new Resend(process.env.RESEND_API_KEY!)

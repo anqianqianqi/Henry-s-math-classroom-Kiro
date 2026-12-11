@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
@@ -16,23 +16,31 @@ export default function ResetPasswordPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
+  // The give-up timer below outlives the render that set it, so it reads this
+  // ref, not the stale `ready` from its own closure.
+  const readyRef = useRef(false)
 
   useEffect(() => {
     const supabase = createClient()
     // Supabase puts tokens in the URL hash — onAuthStateChange picks them up
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && session)) {
+        readyRef.current = true
         setReady(true)
       }
     })
     // Also check if already has a session
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) setReady(true)
+      if (session) {
+        readyRef.current = true
+        setReady(true)
+      }
     })
-    // If no session after 3 seconds, redirect
+    // If no session after a while, the link did not work: start over. Slow
+    // networks in China need longer than a few seconds for that first check.
     const timeout = setTimeout(() => {
-      if (!ready) router.push('/forgot-password')
-    }, 3000)
+      if (!readyRef.current) router.push('/forgot-password')
+    }, 8000)
     return () => { subscription.unsubscribe(); clearTimeout(timeout) }
   }, [router])
 
