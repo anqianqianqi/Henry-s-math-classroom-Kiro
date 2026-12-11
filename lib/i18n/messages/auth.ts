@@ -73,6 +73,11 @@ export const auth = {
     zh: '没收到？请查看垃圾邮件文件夹。',
   },
   'auth.rememberPassword': { en: 'Remember your password?', zh: '想起密码了？' },
+  'auth.tooManyResetRequests': {
+    en: 'Too many reset requests. Please wait a while and try again.',
+    zh: '重置请求过多，请稍后再试。',
+  },
+  'auth.invalidEmail': { en: 'Please enter a valid email address.', zh: '请输入有效的邮箱地址。' },
 
   // ── Reset password ───────────────────────────────────────
   'auth.setNewPassword': { en: 'Set a new password', zh: '设置新密码' },
@@ -96,5 +101,9 @@ export const auth = {
   'auth.signUp': { en: 'Sign Up', zh: '注册' },
 
   'auth.signingIn': { en: 'Signing in…', zh: '正在登录…' },
+  'auth.linkExpired': {
+    en: 'This link has expired or was already used. Please ask for a new one.',
+    zh: '此链接已过期或已被使用，请重新申请。',
+  },
   'auth.signingOut': { en: 'Signing out…', zh: '正在退出…' },
 } as const

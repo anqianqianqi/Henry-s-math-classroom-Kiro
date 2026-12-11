@@ -28,8 +28,8 @@ export function sameOriginBase(
   const site = siteOriginFor(browserUrl)
   if (!site) return null
   const siteHost = new URL(site).hostname
-  // Only on our own domain. Preview deployments and the mobile wrapper's
-  // vercel.app address keep using the subdomain, as before.
+  // Only on our own domain. Preview deployments on vercel.app keep using the
+  // subdomain, as before. The phone app loads the live domain, so it gets this.
   if (location.hostname !== siteHost && location.hostname !== `www.${siteHost}`) return null
   return location.origin
 }

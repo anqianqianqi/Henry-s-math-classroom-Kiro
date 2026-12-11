@@ -20,9 +20,34 @@ export default function ForgotPasswordPage() {
     setIsLoading(true)
 
     try {
+      // Our own route sends the email, so its link opens on this site rather
+      // than on Supabase's address, which China cannot reach.
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+
+      if (res.ok) {
+        setSent(true)
+        return
+      }
+
+      if (res.status === 429) {
+        setError(t('auth.tooManyResetRequests'))
+        return
+      }
+
+      if (res.status === 400) {
+        setError(t('auth.invalidEmail'))
+        return
+      }
+
+      // Our email sender failed: fall back to Supabase's own reset email, which
+      // works everywhere except where Supabase is blocked.
       const supabase = createClient()
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${process.env.NEXT_PUBLIC_APP_URL || window.location.origin}/reset-password`,
+        redirectTo: `${window.location.origin}/reset-password`,
       })
 
       if (resetError) {
