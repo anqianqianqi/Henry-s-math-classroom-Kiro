@@ -121,9 +121,18 @@ export function validateShopItemForm(form: ShopItemForm): ValidationResult {
  * Generic so it preserves extended types like RedemptionWithTitle.
  */
 export function sortRedemptionsByRecent<T extends Redemption>(redemptions: T[]): T[] {
-  return [...redemptions].sort((a, b) =>
-    b.redeemed_at.localeCompare(a.redeemed_at)
-  )
+  // Compare as times, not strings: ISO text only sorts correctly while every
+  // value has the same shape (a 6-digit or signed year breaks it).
+  const time = (iso: string) => {
+    const ms = Date.parse(iso)
+    return Number.isNaN(ms) ? null : ms
+  }
+  return [...redemptions].sort((a, b) => {
+    const ta = time(a.redeemed_at)
+    const tb = time(b.redeemed_at)
+    if (ta !== null && tb !== null) return tb - ta
+    return b.redeemed_at.localeCompare(a.redeemed_at)
+  })
 }
 
 /**

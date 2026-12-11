@@ -37,15 +37,27 @@ export async function GET() {
       { auth: { autoRefreshToken: false, persistSession: false } }
     )
 
-    // Fetch all redemptions including set_id and refund info
-    const { data: redemptions, error: rErr } = await admin
+    // Fetch all redemptions including set_id, refund and hand-out info.
+    // handed_out_at arrives with migration 20261220; before it has run, read
+    // without it and tell the page the hand-out button isn't available yet.
+    const baseColumns = 'id, user_id, item_id, points_spent, redeemed_at, refunded_at, refunded_by, set_id'
+    let handoutSupported = true
+    let { data: redemptions, error: rErr } = await admin
       .from('redemptions')
-      .select('id, user_id, item_id, points_spent, redeemed_at, refunded_at, refunded_by, set_id')
-      .order('redeemed_at', { ascending: false })
+      .select(`${baseColumns}, handed_out_at`)
+      .order('redeemed_at', { ascending: false }) as { data: any[] | null; error: any }
+
+    if (rErr) {
+      handoutSupported = false
+      ;({ data: redemptions, error: rErr } = await admin
+        .from('redemptions')
+        .select(baseColumns)
+        .order('redeemed_at', { ascending: false }) as { data: any[] | null; error: any })
+    }
 
     if (rErr) return NextResponse.json({ error: rErr.message }, { status: 500 })
     if (!redemptions || redemptions.length === 0) {
-      return NextResponse.json({ redemptions: [] })
+      return NextResponse.json({ redemptions: [], handout_supported: handoutSupported })
     }
 
     const userIds = [...new Set(redemptions.map((r: any) => r.user_id))]
@@ -194,6 +206,7 @@ export async function GET() {
         points_spent: r.points_spent,
         redeemed_at: r.redeemed_at,
         refunded_at: r.refunded_at ?? null,
+        handed_out_at: r.handed_out_at ?? null,
         student_name: profileMap[r.user_id] ?? 'Unknown',
         item_title: item?.title ?? 'Deleted item',
         item_commodity_type: commodityType,
@@ -201,7 +214,7 @@ export async function GET() {
       }
     })
 
-    return NextResponse.json({ redemptions: result })
+    return NextResponse.json({ redemptions: result, handout_supported: handoutSupported })
   } catch (err) {
     console.error('[admin-redemptions]', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

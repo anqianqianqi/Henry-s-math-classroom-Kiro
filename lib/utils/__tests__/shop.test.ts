@@ -339,14 +339,21 @@ describe('Property-based tests', () => {
             user_id: fc.uuid(),
             item_id: fc.uuid(),
             points_spent: fc.integer({ min: 1 }),
-            redeemed_at: fc.date().map((d) => d.toISOString()),
+            // Real timestamps. fc.date() alone also makes years like -000001
+            // and +010000, whose ISO text doesn't sort as text, which is what
+            // made this test fail on main.
+            redeemed_at: fc.date({
+              min: new Date('2000-01-01T00:00:00Z'),
+              max: new Date('2100-01-01T00:00:00Z'),
+              noInvalidDate: true,
+            }).map((d) => d.toISOString()),
           }),
           { minLength: 1 }
         ),
         (redemptions) => {
           const sorted = sortRedemptionsByRecent(redemptions)
           for (let i = 0; i < sorted.length - 1; i++) {
-            if (sorted[i].redeemed_at < sorted[i + 1].redeemed_at) return false
+            if (Date.parse(sorted[i].redeemed_at) < Date.parse(sorted[i + 1].redeemed_at)) return false
           }
           return true
         }

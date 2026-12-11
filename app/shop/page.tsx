@@ -105,6 +105,9 @@ function ShopCoverZoom({ skin }: { skin: BookSkinItem }) {
   )
 }
 
+/** Error state marker for "the store didn't load"; rendered through t(). */
+const LOAD_FAILED = '__load_failed__'
+
 interface ShopItemWithCount extends ShopItem {
   redemption_count: number
   blindbox_remaining?: number
@@ -1009,7 +1012,6 @@ export default function ShopPage() {
   const { t } = useLanguage()
   const { region: viewerRegion } = useViewerZone()
   const router = useRouter()
-  const supabase = createClient()
 
   const [loading, setLoading] = useState(true)
   const [balance, setBalance] = useState(0)
@@ -1052,208 +1054,39 @@ export default function ShopPage() {
   const [physicalConfirm, setPhysicalConfirm] = useState<{ itemTitle: string } | null>(null)
   const [foodConfirm, setFoodConfirm] = useState<{ itemTitle: string } | null>(null)
 
-  const loadData = useCallback(async (userId: string) => {
-    // Balance: read directly from student_wallets — the RPC keeps it in sync on every purchase
-    let newBalance = 0
-    const { data: walletData } = await supabase
-      .from('student_wallets')
-      .select('spendable_balance, ta_balance')
-      .eq('user_id', userId)
-      .single()
-    newBalance = walletData?.spendable_balance ?? 0
-    setBalance(newBalance)
-    // Defaults to 0 before the TA migration runs, so the panel reads 0 rather
-    // than blank on a database that predates it.
-    setTaBalance((walletData as any)?.ta_balance ?? 0)
-
-    // Shop items — show all active items (food/accessory/pet shown to students too now)
-    const { data: shopItems, error: itemsError } = await supabase
-      .from('shop_items')
-      .select('*')
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
-
-    if (itemsError) { setError('Failed to load shop items'); return }
-
-    // Fetch pet room backgrounds available in the shop
+  /*
+   * One request for the whole store (app/api/shop/store, built in
+   * lib/shop/storeServer.ts). It used to be about fifteen requests from the
+   * browser, and sales were counted by downloading every purchase ever made,
+   * which a student could only partly see anyway: row-level security shows a
+   * student their own purchases, so "N left" was quantity minus their own.
+   *
+   * The server reads the signed-in user from the session cookie, so there is
+   * no separate sign-in check (another round trip) before it.
+   */
+  const loadData = useCallback(async (): Promise<'ok' | 'unauthorized' | 'failed'> => {
+    let res: Response
     try {
-      const { data: bgRows } = await supabase
-        .from('pet_room_backgrounds')
-        .select('id, name, description, image_url, animation_zones, shop_item_id')
-        .eq('is_active', true)
-        .not('shop_item_id', 'is', null)
-        .order('created_at', { ascending: false })
-
-      if (bgRows && shopItems) {
-        const shopItemMap: Record<string, any> = {}
-        for (const si of shopItems) shopItemMap[si.id] = si
-        const bgs: PetRoomBg[] = bgRows
-          .filter(bg => shopItemMap[bg.shop_item_id!])
-          .map(bg => ({ ...bg, animation_zones: bg.animation_zones ?? [], shopItem: shopItemMap[bg.shop_item_id!] }))
-        setRoomBgs(bgs)
-      }
-    } catch (_) {}
-
-    // Fetch book skins available in the shop
-    try {
-      const { data: skinRows } = await supabase
-        .from('book_skins')
-        .select('id, name, description, image_url, skin_type, shop_item_id, cover_layout, has_overlays')
-        .eq('is_active', true)
-        .eq('skin_type', 'cover')
-        .not('shop_item_id', 'is', null)
-        .order('created_at', { ascending: false })
-
-      if (skinRows && shopItems) {
-        const shopItemMap: Record<string, any> = {}
-        for (const si of shopItems) shopItemMap[si.id] = si
-        const skins: BookSkinItem[] = skinRows
-          .filter((s: any) => shopItemMap[s.shop_item_id!])
-          .map((s: any) => ({ ...s, shopItem: shopItemMap[s.shop_item_id!] }))
-        setBookSkins(skins)
-      }
-    } catch (_) {}
-
-    // Fetch challenge rooms available in the shop
-    try {
-      const { data: roomRows } = await supabase
-        .from('challenge_rooms')
-        .select('id, name, description, room_url, shop_item_id')
-        .eq('is_active', true)
-        .not('shop_item_id', 'is', null)
-        .order('created_at', { ascending: false })
-
-      if (roomRows && shopItems) {
-        const shopItemMap: Record<string, any> = {}
-        for (const si of shopItems) shopItemMap[si.id] = si
-        setChallengeRooms(
-          (roomRows as any[])
-            .filter(r => shopItemMap[r.shop_item_id!])
-            .map(r => ({ ...r, shopItem: shopItemMap[r.shop_item_id!] })) as ChallengeRoomItem[]
-        )
-      }
-    } catch (_) {}
-
-    // Fetch challenge-room book bundles available in the shop
-    try {
-      const { data: bundleRows } = await supabase
-        .from('book_texture_packages')
-        .select('id, name, description, cover_url, inner_url, shop_item_id')
-        .eq('is_active', true)
-        .not('shop_item_id', 'is', null)
-        .order('created_at', { ascending: false })
-
-      if (bundleRows && shopItems) {
-        const shopItemMap: Record<string, any> = {}
-        for (const si of shopItems) shopItemMap[si.id] = si
-        setBookBundles(
-          (bundleRows as any[])
-            .filter(b => shopItemMap[b.shop_item_id!])
-            .map(b => ({ ...b, shopItem: shopItemMap[b.shop_item_id!] })) as BookBundleItem[]
-        )
-      }
-    } catch (_) {}
-
-    // Redemption counts
-    const { data: redemptionCounts } = await supabase.from('redemptions').select('item_id')
-    const countMap: Record<string, number> = {}
-    for (const r of redemptionCounts ?? []) {
-      countMap[r.item_id] = (countMap[r.item_id] ?? 0) + 1
+      res = await fetch('/api/shop/store', { cache: 'no-store' })
+    } catch (_) {
+      setError(LOAD_FAILED)
+      return 'failed'
     }
+    if (res.status === 401) return 'unauthorized'
+    if (!res.ok) { setError(LOAD_FAILED); return 'failed' }
 
-    /*
-     * Music tracks. This block used to sit ABOVE the countMap declaration and
-     * read it — a temporal dead zone ReferenceError, swallowed whole by its own
-     * catch. musicTracks stayed empty forever and the music tile never
-     * rendered. It has to come after countMap exists.
-     */
-    try {
-      const musicItems = (shopItems ?? []).filter((i: any) => i.commodity_type === 'music_track' && i.is_active)
-      setMusicTracks(musicItems.map((i: any) => ({ ...i, redemption_count: countMap[i.id] ?? 0 })))
-    } catch (_) {}
+    const data = await res.json()
+    setError(null)
+    setBalance(data.balance ?? 0)
+    setTaBalance(data.taBalance ?? 0)
 
-    // Blind box remaining counts — use the RPC which handles both set-based and legacy modes
-    const allBlindboxIds = (shopItems ?? [])
-      .filter((i: any) => i.commodity_type === 'blindbox' || i.commodity_type === 'physical_blindbox')
-      .map((i: any) => i.id)
-
-    const remainingMap: Record<string, number> = {}
-
-    // Digital blindbox: per-student remaining = total sets - student's own active (non-refunded) draws
-    // Use redemptions.set_id as the source of truth (requires add-set-id-to-redemptions.sql migration).
-    // Falls back to blindbox_claims if set_id column doesn't exist yet.
-    const digitalBlindboxIds = (shopItems ?? [])
-      .filter((i: any) => i.commodity_type === 'blindbox')
-      .map((i: any) => i.id)
-
-    if (digitalBlindboxIds.length > 0) {
-      const { data: sets } = await supabase
-        .from('blindbox_sets')
-        .select('item_id')
-        .in('item_id', digitalBlindboxIds)
-
-      // Count total sets per item
-      const totalSetsMap: Record<string, number> = {}
-      for (const s of sets ?? []) {
-        totalSetsMap[s.item_id] = (totalSetsMap[s.item_id] ?? 0) + 1
-      }
-
-      // Count active (non-refunded) draws from redemptions where set_id IS NOT NULL
-      // This is the single source of truth — matches exactly what the student's history shows.
-      const { data: myRedemptions, error: redemptionsErr } = await supabase
-        .from('redemptions')
-        .select('item_id, set_id, refunded_at')
-        .eq('user_id', userId)
-        .in('item_id', digitalBlindboxIds)
-        .filter('set_id', 'not.is', null)
-
-      const myClaimedMap: Record<string, number> = {}
-
-      if (!redemptionsErr && myRedemptions) {
-        // Use redemptions: count only non-refunded rows
-        for (const r of myRedemptions) {
-          if (!r.refunded_at) {
-            myClaimedMap[r.item_id] = (myClaimedMap[r.item_id] ?? 0) + 1
-          }
-        }
-      } else {
-        // Fallback: set_id column not yet added — count blindbox_claims instead
-        const { data: myClaims } = await supabase
-          .from('blindbox_claims')
-          .select('item_id')
-          .eq('student_id', userId)
-          .in('item_id', digitalBlindboxIds)
-          .filter('set_id', 'not.is', null)
-
-        for (const r of myClaims ?? []) {
-          myClaimedMap[r.item_id] = (myClaimedMap[r.item_id] ?? 0) + 1
-        }
-      }
-
-      for (const itemId of digitalBlindboxIds) {
-        const totalSets = totalSetsMap[itemId] ?? 0
-        const claimed = myClaimedMap[itemId] ?? 0
-        remainingMap[itemId] = Math.max(0, totalSets - claimed)
-      }
-    }
-
-    // Physical blindbox: read inventory directly from blindbox_sets (same as admin)
-    const physicalBlindboxIds = (shopItems ?? [])
-      .filter((i: any) => i.commodity_type === 'physical_blindbox')
-      .map((i: any) => i.id)
-
-    if (physicalBlindboxIds.length > 0) {
-      const { data: sets } = await supabase
-        .from('blindbox_sets')
-        .select('item_id, quantity')
-        .in('item_id', physicalBlindboxIds)
-
-      for (const itemId of physicalBlindboxIds) {
-        const itemSets = (sets ?? []).filter((s: any) => s.item_id === itemId)
-        const total = itemSets.reduce((sum: number, s: any) => sum + (s.quantity ?? 0), 0)
-        remainingMap[itemId] = total
-      }
-    }
+    const shopItems = (data.items ?? []) as ShopItemWithCount[]
+    setRoomBgs(data.roomBgs ?? [])
+    setBookSkins(data.bookSkins ?? [])
+    setChallengeRooms(data.challengeRooms ?? [])
+    setBookBundles(data.bookBundles ?? [])
+    setMusicTracks(shopItems.filter((i) => i.commodity_type === 'music_track'))
+    setOwnedItemIds(new Set<string>(data.ownedItemIds ?? []))
 
     /*
       Hide what this student could never receive. Only shipped goods carry a
@@ -1263,104 +1096,25 @@ export default function ShopPage() {
       still ask for, which is why the redemptions trigger refuses it in the
       database regardless of which redeem function is called.
     */
-    const inRegion = visibleInRegion((shopItems ?? []) as any[], viewerRegion)
-    setRegionHidden(hiddenCount((shopItems ?? []) as any[], viewerRegion))
+    setItems(visibleInRegion(shopItems as any[], viewerRegion) as ShopItemWithCount[])
+    setRegionHidden(hiddenCount(shopItems as any[], viewerRegion))
 
-    setItems(
-      inRegion.map((item: ShopItem) => ({
-        ...item,
-        redemption_count: countMap[item.id] ?? 0,
-        // For blindbox items: use remaining from map, default to 999 if not set (shows as available)
-        blindbox_remaining: (item.commodity_type === 'blindbox' || item.commodity_type === 'physical_blindbox')
-          ? (remainingMap[item.id] ?? 999)
-          : undefined,
-      }))
-    )
-
-    // ── Owned items (book skins + pet rooms) — disable re-purchase in shop ──
-    // Build a set of shop_item IDs this user already owns via redemptions.
-    // Strategy: check both book_skin_id/pet_room_background_id columns AND
-    // direct item_id match against book_skins/pet_room_backgrounds shop_item_id
-    // (handles purchases made before the backfill columns were set).
-    try {
-      const { data: allUserRedemptions } = await supabase
-        .from('redemptions')
-        .select('item_id, book_skin_id, pet_room_background_id')
-        .eq('user_id', userId)
-        .is('refunded_at', null)
-
-      const owned = new Set<string>()
-
-      // Method 1: via backfilled columns
-      for (const r of allUserRedemptions ?? []) {
-        if (r.book_skin_id || r.pet_room_background_id) {
-          owned.add(r.item_id)
-        }
-      }
-
-      /*
-        Method 2: match redeemed item_ids against each asset table's shop_item_id.
-
-        challenge_rooms and book_texture_packages are included here for the same
-        reason as the other two — there is no challenge_room_id or
-        texture_package_id column on redemptions, so this join is the ONLY way a
-        purchased room can be known. Without it a room a student already owns
-        shows "Redeem" beside correctly badged covers in the same folder.
-      */
-      const redeemedIds = (allUserRedemptions ?? []).map(r => r.item_id)
-      if (redeemedIds.length > 0) {
-        const owns = (table: string) =>
-          supabase.from(table).select('shop_item_id')
-            .in('shop_item_id', redeemedIds).not('shop_item_id', 'is', null)
-
-        const results = await Promise.all([
-          owns('book_skins'),
-          owns('pet_room_backgrounds'),
-          owns('challenge_rooms'),
-          owns('book_texture_packages'),
-        ])
-        for (const { data } of results) {
-          for (const r of (data ?? []) as { shop_item_id: string | null }[]) {
-            if (r.shop_item_id) owned.add(r.shop_item_id)
-          }
-        }
-      }
-
-      // Method 3: music tracks unlocked via user_unlocked_tracks
-      const { data: unlockedTracks } = await supabase
-        .from('user_unlocked_tracks')
-        .select('item_id')
-        .eq('user_id', userId)
-      for (const r of unlockedTracks ?? []) {
-        owned.add(r.item_id)
-      }
-
-      setOwnedItemIds(owned)
-    } catch (_) {
-      // Non-fatal — ownership check failure just shows the buy button normally
-    }
-
-    // Redemption history — fetched via server route so item titles resolve
-    // even when items have been deactivated (bypasses student RLS on shop_items)
-    const redemptionsRes = await fetch('/api/shop/redemptions')
-    if (redemptionsRes.ok) {
-      const redemptionsData = await redemptionsRes.json()
-      setRedemptions(redemptionsData.redemptions ?? [])
-    }
+    // History failing on its own shouldn't blank the list already shown.
+    if (Array.isArray(data.redemptions)) setRedemptions(data.redemptions)
+    return 'ok'
   // viewerRegion included on purpose: it resolves asynchronously, and without
   // it here loadData keeps the null captured on first render and the region
   // filter never applies until a manual refresh.
-  }, [supabase, viewerRegion])
+  }, [viewerRegion])
 
   useEffect(() => {
     async function init() {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) { router.push('/login'); return }
-      await loadData(user.id)
+      const result = await loadData()
+      if (result === 'unauthorized') { router.push('/login'); return }
       setLoading(false)
     }
     init()
-  }, [router, supabase, loadData])
+  }, [router, loadData])
 
   async function handleRedeem(item: ShopItemWithCount) {
     setRedeeming(item.id)
@@ -1377,21 +1131,20 @@ export default function ShopPage() {
       if (!res.ok) {
         if (data.error === 'Item is out of stock' || data.error?.includes('out of stock') || data.error?.includes('out_of_stock')) {
           // Reload so the sold-out overlay appears — no need for a separate error message
-          const { data: { user } } = await supabase.auth.getUser()
-          if (user) await loadData(user.id)
+          await loadData()
           // Clear any stale error for this item
           setRedeemErrors((prev) => ({ ...prev, [item.id]: '' }))
         } else {
           const msg =
-            data.error === 'Insufficient balance' ? 'Not enough points' :
-            data.error === 'You have already redeemed this item' ? 'You already have this item' :
-            'Something went wrong, please try again'
+            data.error === 'Insufficient balance' ? t('shop.notEnoughPoints') :
+            data.error === 'You have already redeemed this item' ? t('shop.alreadyHaveItem') :
+            t('shop.redeemFailed')
           setRedeemErrors((prev) => ({ ...prev, [item.id]: msg }))
         }
       } else {
-        // Refresh data
-        const { data: { user } } = await supabase.auth.getUser()
-        if (user) await loadData(user.id)
+        // Refresh balance, stock and history in the background. The purchase
+        // is already saved, so the reveal shouldn't wait on a reload.
+        void loadData()
 
         // Store XP gained in sessionStorage so the pet page can show the +N XP animation
         if (typeof data.xp_gained === 'number' && data.xp_gained > 0) {
@@ -1422,7 +1175,7 @@ export default function ShopPage() {
         }
       }
     } catch {
-      setRedeemErrors((prev) => ({ ...prev, [item.id]: 'Something went wrong, please try again' }))
+      setRedeemErrors((prev) => ({ ...prev, [item.id]: t('shop.redeemFailed') }))
     } finally {
       setRedeeming(null)
     }
@@ -1580,7 +1333,9 @@ export default function ShopPage() {
 
       <main className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
         {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">{error}</div>
+          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">
+            {error === LOAD_FAILED ? t('shop.loadFailed') : error}
+          </div>
         )}
 
         {/* Say that something was hidden, and why. A student who has heard about
@@ -1890,24 +1645,24 @@ export default function ShopPage() {
                     )}
                     {isOwned && !outOfStock && (
                       <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                        <span className="bg-green-500 text-white text-xs font-semibold px-3 py-1 rounded-full">✓ Owned</span>
+                        <span className="bg-green-500 text-white text-xs font-semibold px-3 py-1 rounded-full">✓ {t('shop.owned')}</span>
                       </div>
                     )}
 
                     {/* Stock badge */}
                     {!outOfStock && isBlindbox && !isPhysicalBlindbox && (
                       <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-sm text-purple-700 text-xs font-medium px-2 py-0.5 rounded-full shadow-sm">
-                        {item.blindbox_remaining} left
+                        {t('shop.leftCount', { count: item.blindbox_remaining ?? 0 })}
                       </div>
                     )}
                     {!outOfStock && isPhysicalBlindbox && (
                       <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-sm text-rose-700 text-xs font-medium px-2 py-0.5 rounded-full shadow-sm">
-                        {item.blindbox_remaining} left
+                        {t('shop.leftCount', { count: item.blindbox_remaining ?? 0 })}
                       </div>
                     )}
                     {!outOfStock && !isBlindbox && !isPhysicalBlindbox && item.quantity !== null && (
                       <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-sm text-gray-700 text-xs font-medium px-2 py-0.5 rounded-full shadow-sm">
-                        {item.quantity - (item.redemption_count ?? 0)} left
+                        {t('shop.leftCount', { count: Math.max(0, item.quantity - (item.redemption_count ?? 0)) })}
                       </div>
                     )}
                   </div>
