@@ -108,9 +108,12 @@ describe('sameOriginBase', () => {
     expect(sameOriginBase(BROWSER, at('https://henrymathclassroom.com'))).toBe('https://henrymathclassroom.com')
     expect(sameOriginBase(BROWSER, at('https://www.henrymathclassroom.com'))).toBe('https://www.henrymathclassroom.com')
   })
-  it('stays off on preview deployments and localhost', () => {
-    expect(sameOriginBase(BROWSER, at('https://henry-abc.vercel.app'))).toBeNull()
+  it('uses the page origin on Vercel preview deployments, like the live site', () => {
+    expect(sameOriginBase(BROWSER, at('https://henry-abc.vercel.app'))).toBe('https://henry-abc.vercel.app')
+  })
+  it('stays off on localhost and other hosts', () => {
     expect(sameOriginBase(BROWSER, at('http://localhost:3000'))).toBeNull()
+    expect(sameOriginBase(BROWSER, at('https://example.com'))).toBeNull()
   })
   it('stays off without a browser URL or outside a browser', () => {
     expect(sameOriginBase(undefined, at('https://henrymathclassroom.com'))).toBeNull()
