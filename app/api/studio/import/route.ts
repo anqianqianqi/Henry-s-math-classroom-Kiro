@@ -32,6 +32,12 @@
  * GET                               every row that came from a snapshot
  *   { items: [{ id, title, sourceBasename, sourceRevision, imageUrl, updatedAt }] }
  *
+ * DELETE ?id=<bank id>   removes a bank row that came from Problem Studio
+ *   -> { deleted: true, id }. Rows without a snapshot basename are refused
+ *   (403), so the Studio can never remove a problem typed on the site. Copies
+ *   already given to classes stay; their link back to the bank is cleared by
+ *   the foreign key (ON DELETE SET NULL).
+ *
  * Errors carry { error } with a sentence meant for a person: 400 for a bad
  * snapshot or a diagram that still needs cropping, 401 without a valid token
  * or key, 403 for a non-teacher, 413 for an oversized picture, 500 when the
@@ -156,4 +162,34 @@ export async function GET(req: NextRequest) {
     updatedAt: row.updated_at ?? null,
   }))
   return studioJson({ items }, 200)
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await authenticateStudio(req)
+  if (auth instanceof NextResponse) return auth
+
+  const id = req.nextUrl.searchParams.get('id') || ''
+  if (!UUID.test(id)) return studioFail('id is not a valid bank id.', 400)
+
+  const { data: row, error } = await auth.supabase
+    .from('challenge_bank')
+    .select('id, henryproblem')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) {
+    console.error('[studio/import]', error)
+    return studioFail('The bank could not be read. Try again.', 500)
+  }
+  // Already gone counts as done: the Studio's aim is that the site no longer has it.
+  if (!row) return studioJson({ deleted: true, id, alreadyGone: true }, 200)
+  if (!(row as any).henryproblem?.source_basename) {
+    return studioFail('This problem was not uploaded from Problem Studio, so the Studio will not delete it. Delete it on the site instead.', 403)
+  }
+
+  const { error: deleteError } = await auth.supabase.from('challenge_bank').delete().eq('id', id)
+  if (deleteError) {
+    console.error('[studio/import]', deleteError)
+    return studioFail('The problem could not be removed from the website. Try again.', 500)
+  }
+  return studioJson({ deleted: true, id }, 200)
 }

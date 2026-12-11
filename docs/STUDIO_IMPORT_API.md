@@ -82,6 +82,16 @@ returns `{ "items": [ { "id", "title", "sourceBasename", "sourceRevision", "imag
 for rows whose snapshot had that `output_basename`. Without `basename` it lists
 every row that came from a snapshot, newest first, up to a thousand.
 
+## Removing a problem
+
+```http
+DELETE /api/studio/import?id=<bank id>
+Authorization: Bearer <key>
+```
+
+removes a bank row that came from the Studio and returns `{ "deleted": true, "id" }` (with `"alreadyGone": true` when it was not there).
+A row without a snapshot name, i.e. one typed on the site, is refused with 403. Copies already given to classes stay.
+
 ## Classes to assign to
 
 ```http
