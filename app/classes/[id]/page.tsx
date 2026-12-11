@@ -10,6 +10,9 @@ import SessionDetail from '@/components/SessionDetail'
 import EnrollmentManager from '@/components/EnrollmentManager'
 import JoinRequestManager from '@/components/JoinRequestManager'
 import { HomeButton } from '@/components/ui/HomeButton'
+import { PageError } from '@/components/ui/PageStatus'
+import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
+import type { ClassPageData } from '@/lib/classes/classPagesServer'
 
 interface Class {
   id: string
@@ -53,149 +56,57 @@ export default function ClassDetailPage() {
   const supabase = createClient()
   const classId = params.id as string
 
-  useEffect(() => {
-    loadClassData()
-    loadMembers()
-    loadUserRole()
-    checkEnrollmentStatus()
-    loadPublishedChallenges()
-  }, [classId])
+  /*
+    One request to /api/page-data/class/[id] for the class, its members, the
+    reader's role and enrolment, its problems and its sessions. These were six
+    separate chains of queries from the browser (lib/classes/classPagesServer.ts).
+    A failure is retried once, then shows the error screen with Try again.
+  */
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [occurrences, setOccurrences] = useState<any[] | undefined>(undefined)
 
-  async function loadPublishedChallenges() {
+  async function loadPage() {
+    setLoadFailed(false)
+    setLoading(true)
     try {
-      // Get challenge IDs assigned to this class
-      const { data: assignments } = await supabase
-        .from('challenge_assignments')
-        .select('challenge_id')
-        .eq('class_id', classId)
-
-      if (!assignments || assignments.length === 0) return
-
-      const challengeIds = assignments.map((a: any) => a.challenge_id)
-
-      const { data: challenges } = await supabase
-        .from('daily_challenges')
-        .select('id, title, challenge_date, max_points')
-        .in('id', challengeIds)
-        .order('challenge_date', { ascending: false })
-
-      setPublishedChallenges(challenges || [])
-    } catch { /* ignore */ }
-  }
-
-  async function loadClassData() {
-    try {
-      const { data, error } = await supabase
-        .from('classes')
-        .select('*, profiles:created_by(full_name, email)')
-        .eq('id', classId)
-        .single()
-
-      if (error) throw error
-      setClassData({
-        ...data,
-        teacher_name: (data.profiles as any)?.full_name || t('class.unknownTeacher'),
-        teacher_email: (data.profiles as any)?.email || ''
-      })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('class.loadOneFailed'))
-    } finally {
+      const data = await fetchPageData<ClassPageData>(`/api/page-data/class/${classId}`)
+      if (data.classData) {
+        setClassData({
+          ...(data.classData as any),
+          teacher_name: (data.classData as any).profiles?.full_name || t('class.unknownTeacher'),
+          teacher_email: (data.classData as any).profiles?.email || '',
+        })
+      } else {
+        setClassData(null)
+      }
+      setMembers(data.members as Member[])
+      setUserRole(data.isTeacher ? 'teacher' : 'student')
+      setIsEnrolled(data.isEnrolled)
+      setJoinRequestStatus(data.joinRequestStatus)
+      setPublishedChallenges(data.publishedChallenges)
+      setOccurrences(data.occurrences)
       setLoading(false)
+    } catch (err) {
+      if (isUnauthorized(err)) { router.push('/login'); return }
+      console.error('Failed to load class:', err)
+      setLoadFailed(true)
     }
   }
 
+  /** After a teacher adds or removes someone: the member list again, quietly. */
   async function loadMembers() {
     try {
-      console.log('Loading members for class:', classId)
-      
-      const { data, error } = await supabase
-        .from('class_members')
-        .select(`
-          user_id,
-          joined_at,
-          profiles:user_id(full_name, email)
-        `)
-        .eq('class_id', classId)
-
-      console.log('Members query result:', { data, error })
-
-      if (error) throw error
-      
-      const formattedMembers = data?.map(item => ({
-        id: item.user_id,
-        user_id: item.user_id,
-        role_name: 'student',
-        profiles: {
-          full_name: (item.profiles as any).full_name,
-          email: (item.profiles as any).email
-        }
-      })) || []
-
-      console.log('Formatted members:', formattedMembers)
-      setMembers(formattedMembers)
+      const data = await fetchPageData<ClassPageData>(`/api/page-data/class/${classId}`)
+      setMembers(data.members as Member[])
     } catch (err) {
-      console.error('Failed to load members:', err)
+      console.error('Failed to reload members:', err)
     }
   }
 
-  async function loadUserRole() {
-    try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-
-      // Check user's global roles
-      const { data: userRoles } = await supabase
-        .from('user_roles')
-        .select('role_id, roles(name)')
-        .eq('user_id', user.id)
-        .is('class_id', null)
-
-      const hasTeacherRole = userRoles?.some((ur: any) => 
-        ur.roles?.name === 'teacher' || ur.roles?.name === 'admin' || ur.roles?.name === 'administrator'
-      )
-      
-      if (hasTeacherRole) {
-        setUserRole('teacher')
-        return
-      }
-
-      // Otherwise assume student
-      setUserRole('student')
-    } catch (err) {
-      console.error('Failed to load user role:', err)
-    }
-  }
-
-  async function checkEnrollmentStatus() {
-    try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-
-      // Check if enrolled
-      const { data: enrollment } = await supabase
-        .from('class_members')
-        .select('id')
-        .eq('class_id', classId)
-        .eq('user_id', user.id)
-        .maybeSingle()
-
-      setIsEnrolled(!!enrollment)
-
-      // Check join request status
-      const { data: joinRequest } = await supabase
-        .from('class_join_requests')
-        .select('status')
-        .eq('class_id', classId)
-        .eq('user_id', user.id)
-        .maybeSingle()
-
-      if (joinRequest) {
-        setJoinRequestStatus(joinRequest.status as any)
-      }
-    } catch (err) {
-      console.error('Failed to check enrollment status:', err)
-    }
-  }
+  useEffect(() => {
+    loadPage()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [classId])
 
   async function handleRequestJoin() {
     try {
@@ -281,6 +192,10 @@ export default function ClassDetailPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : t('class.deleteFailed'))
     }
+  }
+
+  if (loadFailed) {
+    return <PageError onRetry={() => { void loadPage() }} />
   }
 
   if (loading) {
@@ -536,6 +451,7 @@ export default function ClassDetailPage() {
           ) : (
             <SessionsList
               classId={classId}
+              initialOccurrences={occurrences}
               onSelectSession={(sessionId) => setSelectedSessionId(sessionId)}
             />
           )}

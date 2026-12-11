@@ -4,15 +4,16 @@ export const dynamic = 'force-dynamic'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { ClassSchedule } from '@/components/ui/ClassSchedule'
 import { useViewerZone } from '@/components/ui/useViewerZone'
-import { SCHOOL_TIMEZONE, schoolDateString } from '@/lib/utils/timezone'
-import { meetingSlotsFor } from '@/lib/classSchedule/operations'
+import { SCHOOL_TIMEZONE } from '@/lib/utils/timezone'
+import { PageError } from '@/components/ui/PageStatus'
+import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
+import type { ClassesListData } from '@/lib/classes/classPagesServer'
 import type { DerivedSlot } from '@/lib/classSchedule/derive'
 
 interface Class {
@@ -42,87 +43,40 @@ export default function ClassesPage() {
   const [error, setError] = useState<string | null>(null)
   const [isTeacher, setIsTeacher] = useState(false)
   const router = useRouter()
-  const supabase = createClient()
   const { t, language } = useLanguage()
   const { timezone: viewerTimezone } = useViewerZone()
 
-  useEffect(() => {
-    loadClasses()
-  }, [])
+  /*
+    One request to /api/page-data/classes: the reader's role, their classes and
+    when each meets (lib/classes/classPagesServer.ts). It used to be four or
+    five browser queries, one after another. A failure is retried once, then
+    shows the error screen with Try again.
+  */
+  const [loadFailed, setLoadFailed] = useState(false)
 
   async function loadClasses() {
+    setLoadFailed(false)
+    setLoading(true)
     try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-
-      // Check if user is a teacher
-      const { data: userRoles } = await supabase
-        .from('user_roles')
-        .select('role_id')
-        .eq('user_id', user.id)
-        .is('class_id', null)
-
-      let isTeacher = false
-      if (userRoles && userRoles.length > 0) {
-        const { data: roleData } = await supabase
-          .from('roles')
-          .select('name')
-          .in('id', userRoles.map((r: any) => r.role_id))
-        isTeacher = roleData?.some((r: any) => 
-          r.name === 'teacher' || r.name === 'administrator' || r.name === 'admin'
-        ) || false
-        console.log('Classes page - roles:', roleData, 'isTeacher:', isTeacher)
-        setIsTeacher(isTeacher)
-      } else {
-        console.log('Classes page - no roles found for user, userRoles:', userRoles)
-      }
-
-      if (isTeacher) {
-        // Teachers see all classes
-        const { data, error } = await supabase
-          .from('classes')
-          .select('*')
-          .order('created_at', { ascending: false })
-        if (error) throw error
-        setClasses(data || [])
-        await loadMeetings(data || [])
-      } else {
-        // Students see only enrolled classes
-        const { data: memberships } = await supabase
-          .from('class_members')
-          .select('class_id')
-          .eq('user_id', user.id)
-
-        if (memberships && memberships.length > 0) {
-          const { data, error } = await supabase
-            .from('classes')
-            .select('*')
-            .in('id', memberships.map(m => m.class_id))
-            .order('created_at', { ascending: false })
-          if (error) throw error
-          setClasses(data || [])
-        await loadMeetings(data || [])
-        }
-      }
-    } catch (err) {
-      console.error('Load classes error:', err)
-      setError(err instanceof Error ? err.message : t('class.loadFailed'))
-    } finally {
+      const data = await fetchPageData<ClassesListData>('/api/page-data/classes')
+      setIsTeacher(data.isTeacher)
+      setClasses(data.classes as Class[])
+      setMeetings(data.meetings)
       setLoading(false)
+    } catch (err) {
+      if (isUnauthorized(err)) { router.push('/login'); return }
+      console.error('Load classes error:', err)
+      setLoadFailed(true)
     }
   }
 
-  /**
-   * One query for the whole list, not one per class. Failure is swallowed on
-   * purpose: a class card without its meeting line is still a usable card, and
-   * this is not worth taking the page down for.
-   */
-  async function loadMeetings(rows: Class[]) {
-    try {
-      setMeetings(await meetingSlotsFor(supabase, rows.map(c => c.id), schoolDateString()))
-    } catch (err) {
-      console.error('Load meeting pattern error:', err)
-    }
+  useEffect(() => {
+    loadClasses()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  if (loadFailed) {
+    return <PageError onRetry={() => { void loadClasses() }} />
   }
 
   if (loading) {

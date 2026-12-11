@@ -102,33 +102,8 @@ export default function PetPage() {
       return
     }
 
-    // Check if user has the student role (non-students are redirected to /dashboard)
-    const { data: userRoles } = await supabase
-      .from('user_roles')
-      .select('role_id')
-      .eq('user_id', user.id)
-      .is('class_id', null)
-
-    let isStudent = true
-
-    if (userRoles && userRoles.length > 0) {
-      const { data: roleData } = await supabase
-        .from('roles')
-        .select('name')
-        .in('id', userRoles.map((r: { role_id: string }) => r.role_id))
-
-      const hasTeacherRole = roleData?.some((r: { name: string }) => r.name === 'teacher') || false
-      const hasAdminRole = roleData?.some((r: { name: string }) => r.name === 'administrator') || false
-
-      if (hasTeacherRole || hasAdminRole) {
-        isStudent = false
-      }
-    }
-
-    if (!isStudent) {
-      // Teachers and admins can also use the pet page
-      // (previously redirected to dashboard, now allowed)
-    }
+    // There used to be a role lookup here (two round trips) whose answer was
+    // never used: teachers and admins may use the pet page too.
 
     await Promise.all([
       initializePet(user.id),

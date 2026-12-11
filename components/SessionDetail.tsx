@@ -1,6 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { fetchPageData } from '@/lib/net/fetchPageData'
+import type { SessionData } from '@/lib/classes/classPagesServer'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -102,6 +105,7 @@ export default function SessionDetail({ occurrenceId, userRole, onClose }: Sessi
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const supabase = createClient()
+  const { t } = useLanguage()
 
   useEffect(() => {
     loadSessionData()
@@ -110,110 +114,41 @@ export default function SessionDetail({ occurrenceId, userRole, onClose }: Sessi
   // Poll for new comments every 5 seconds
   useEffect(() => {
     const interval = setInterval(() => {
+      // Not while the tab is in the background: nobody is reading.
+      if (typeof document !== 'undefined' && document.hidden) return
       const ids = mySubmissions.map(s => s.id)
       if (ids.length > 0) loadCommentsForSubmissions(ids)
     }, 5000)
     return () => clearInterval(interval)
   }, [mySubmissions.length])
 
+  /*
+    One request to /api/page-data/session/[id] (lib/classes/classPagesServer.ts)
+    for the session, its materials, its homework and the student's own
+    hand-ins with grades and comments. These were up to six browser queries,
+    one after another. Retried once on failure.
+  */
   async function loadSessionData() {
     try {
       setLoading(true)
       setError(null)
-
-      // Load occurrence
-      const { data: occData, error: occError } = await supabase
-        .from('class_occurrences')
-        .select('*')
-        .eq('id', occurrenceId)
-        .single()
-
-      if (occError) throw occError
-      setOccurrence(occData)
-
-      // Load materials
-      const { data: matData, error: matError } = await supabase
-        .from('session_materials')
-        .select(`
-          *,
-          profiles:uploaded_by(full_name, nickname)
-        `)
-        .eq('occurrence_id', occurrenceId)
-        .eq('is_available', true)
-        .order('uploaded_at', { ascending: false })
-
-      if (matError) throw matError
-      setMaterials(matData || [])
-
-      // Load homework assignment
-      const { data: hwData, error: hwError } = await supabase
-        .from('homework_assignments')
-        .select('*')
-        .eq('occurrence_id', occurrenceId)
-        .maybeSingle()
-
-      if (hwError) throw hwError
-      setHomework(hwData)
-
-      // Load student's submissions (if student role)
-      if (userRole === 'student' && hwData) {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (user) {
-          // Load submissions
-          const { data: subData, error: subError } = await supabase
-            .from('homework_submissions')
-            .select('*')
-            .eq('assignment_id', hwData.id)
-            .eq('student_id', user.id)
-            .order('version', { ascending: false })
-
-          if (subError) throw subError
-          
-          // Load published grades separately
-          if (subData && subData.length > 0) {
-            const submissionIds = subData.map(s => s.id)
-            const { data: gradesData, error: gradesError } = await supabase
-              .from('homework_grades')
-              .select('*')
-              .in('submission_id', submissionIds)
-              .eq('status', 'published')
-            
-            if (gradesError) {
-              console.error('Error loading grades:', gradesError)
-            }
-            
-            // Attach grades to submissions
-            const subsWithGrades = subData.map(sub => ({
-              ...sub,
-              homework_grades: gradesData?.filter(g => g.submission_id === sub.id) || []
-            }))
-            
-            // Debug: Log submissions and grades
-            console.log('📝 Loaded student submissions:', subsWithGrades)
-            subsWithGrades.forEach((sub, idx) => {
-              console.log(`  Submission ${idx + 1}:`, {
-                id: sub.id,
-                hasComments: !!sub.comments,
-                submitted_at: sub.submitted_at,
-                grades: sub.homework_grades,
-                hasGrades: sub.homework_grades && sub.homework_grades.length > 0,
-                gradeStatus: sub.homework_grades?.[0]?.status
-              })
-            })
-            
-            setMySubmissions(subsWithGrades)
-            
-            // Load comments for submissions
-            await loadCommentsForSubmissions(submissionIds)
-          } else {
-            setMySubmissions([])
-          }
+      const data = await fetchPageData<SessionData>(
+        `/api/page-data/session/${occurrenceId}${userRole === 'student' ? '?as=student' : ''}`,
+      )
+      setOccurrence(data.occurrence as Occurrence | null)
+      setMaterials(data.materials as Material[])
+      setHomework(data.homework as HomeworkAssignment | null)
+      if (userRole === 'student' && data.homework) {
+        setMySubmissions(data.mySubmissions as StudentSubmission[])
+        const bySubmission: Record<string, SubmissionComment[]> = {}
+        for (const c of data.comments as SubmissionComment[]) {
+          (bySubmission[c.submission_id] ||= []).push(c)
         }
+        setSubmissionComments(bySubmission)
       }
-
     } catch (err) {
       console.error('Failed to load session data:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load session')
+      setError(t('status.pageErrorBody'))
     } finally {
       setLoading(false)
     }
@@ -350,6 +285,11 @@ export default function SessionDetail({ occurrenceId, userRole, onClose }: Sessi
         <Card.Body>
           <div className="text-center py-8">
             <p className="text-red-600 mb-4">⚠️ {error || 'Session not found'}</p>
+            {error && (
+              <Button onClick={() => { void loadSessionData() }} className="mr-2">
+                {t('action.retry')}
+              </Button>
+            )}
             {onClose && (
               <Button onClick={onClose} variant="secondary">
                 Close
