@@ -9,7 +9,7 @@
 
 export interface FakeCall {
   table: string
-  op: 'select' | 'insert' | 'update'
+  op: 'select' | 'insert' | 'update' | 'delete'
   payload?: any
   select?: string
   filters: Array<[column: string, op: string, value: unknown]>
@@ -43,9 +43,11 @@ export interface FakeOptions {
   /** Rows a select on any other table returns; a single() takes the first. */
   rows?: Record<string, any[]>
   /** Make a write on a table fail: { challenge_submissions: { update: 'message' } }. */
-  failures?: Record<string, Partial<Record<'select' | 'insert' | 'update', string>>>
+  failures?: Record<string, Partial<Record<'select' | 'insert' | 'update' | 'delete', string>>>
   /** Answers for supabase.rpc(name), by function name. Default: data 'rpc-<name>-<n>'. */
   rpc?: Record<string, { data: any; error: any }>
+  /** Columns the database does not have yet: a select or write naming one fails with 42703. */
+  missingColumns?: string[]
 }
 
 export function fakeSupabase(opts: FakeOptions = {}) {
@@ -56,6 +58,11 @@ export function fakeSupabase(opts: FakeOptions = {}) {
   let rowSeq = 0
 
   function respond(call: FakeCall): { data: any; error: any } {
+    for (const column of opts.missingColumns ?? []) {
+      const named = (call.select ?? '').includes(column)
+        || (call.payload && !Array.isArray(call.payload) && typeof call.payload === 'object' && column in call.payload)
+      if (named) return { data: null, error: { code: '42703', message: `column "${column}" does not exist` } }
+    }
     const failure = opts.failures?.[call.table]?.[call.op]
     if (failure) return { data: null, error: { message: failure } }
     switch (call.table) {
@@ -97,6 +104,7 @@ export function fakeSupabase(opts: FakeOptions = {}) {
       return { data: Array.isArray(call.payload) ? call.payload.map(withId) : withId(call.payload), error: null }
     }
     if (call.op === 'update') return { data: { id: call.filters.find(f => f[0] === 'id')?.[2] }, error: null }
+    if (call.op === 'delete') return { data: null, error: null }
     const rows = opts.rows?.[call.table] ?? []
     return { data: call.single ? (rows[0] ?? null) : rows, error: null }
   }
@@ -133,6 +141,14 @@ export function fakeSupabase(opts: FakeOptions = {}) {
       },
       in(column: string, values: unknown[]) {
         call.filters.push([column, 'in', values])
+        return builder
+      },
+      delete() {
+        call.op = 'delete'
+        return builder
+      },
+      lte(column: string, value: unknown) {
+        call.filters.push([column, 'lte', value])
         return builder
       },
       gte(column: string, value: unknown) {

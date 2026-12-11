@@ -7,11 +7,17 @@
  * SESSIONS_PER_CLASS of them), in two queries for the whole list. The Upload
  * queue uses it for its "Assign to" picker, where "next class" means the first
  * session listed that is not cancelled. Same auth as the other Studio routes.
+ *
+ * POST { action, ... } -> changes a class or its timetable from the Studio's
+ * Classes tab: create, update, add-weekly, update-weekly, delete-weekly,
+ * add-session, update-session, delete-session. See changeClass in
+ * lib/studio/hub.ts for each action's fields.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateStudio, studioFail, studioJson, studioPreflight } from '@/lib/studio/auth'
 import { schoolDateString } from '@/lib/utils/timezone'
+import { changeClass, HubError } from '@/lib/studio/hub'
 
 const SESSIONS_PER_CLASS = 8
 
@@ -72,4 +78,23 @@ export async function GET(req: NextRequest) {
       sessions: sessionsByClass[c.id] || [],
     })),
   }, 200)
+}
+
+export async function POST(req: NextRequest) {
+  const auth = await authenticateStudio(req)
+  if (auth instanceof NextResponse) return auth
+
+  let body: any
+  try {
+    body = await req.json()
+  } catch {
+    return studioFail('The request body must be JSON.', 400)
+  }
+  try {
+    return studioJson({ ok: true, ...(await changeClass(auth.supabase, auth.userId, body)) }, 200)
+  } catch (error) {
+    if (error instanceof HubError) return studioFail(error.message, error.status)
+    console.error('[studio/classes]', error)
+    return studioFail('The change could not be saved. Try again.', 500)
+  }
 }

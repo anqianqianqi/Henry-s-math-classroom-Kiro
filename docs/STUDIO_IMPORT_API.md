@@ -92,6 +92,41 @@ Authorization: Bearer <key>
 returns `{ "today", "classes": [ { "id", "name", "location", "sessions": [ { "id", "date", "start", "end", "number", "status" } ] } ] }`:
 active classes, each with up to eight upcoming sessions. Use it to fill an "Assign to" picker.
 
+## The class calendar
+
+```http
+GET /api/studio/week?start=2026-12-16
+Authorization: Bearer <key>
+```
+
+returns the week (Monday to Sunday) holding `start`, default this week:
+`{ "start", "end", "today", "meetingModeReady", "classes": [ { "id", "name", "location", "timezone", "mode", "meetingUrl", "students", "series": [ { "id", "weekday", "start", "end", "from", "until" } ] } ], "sessions": [ { "id", "classId", "date", "start", "end", "number", "status", "topic", "mode", "modeOverride", "inSeries", "problems": [ { "id", "title" } ] } ] }`.
+`weekday` is 0 for Sunday. `mode` is `in_person`, `remote` or null; a session's mode is its own when `modeOverride` is true, else its class's.
+`meetingModeReady` is false until migration `20261214_class_meeting_mode.sql` has run, and modes are then null.
+
+## Changing classes
+
+```http
+POST /api/studio/classes
+Authorization: Bearer <key>
+Content-Type: application/json
+
+{ "action": "add-weekly", "classId": "…", "weekday": 1, "start": "16:00", "end": "17:00" }
+```
+
+| action | fields |
+| --- | --- |
+| `create` | `name`, optional `description`, `location`, `mode`, `meetingUrl` → `{ classId }` |
+| `update` | `classId`, any of `name`, `description`, `location`, `mode` (null clears), `meetingUrl`, `active` |
+| `add-weekly` | `classId`, `weekday`, `start`, `end`, optional `from`, `until` → sessions generated from today on |
+| `update-weekly` | `seriesId`, any of `weekday`, `start`, `end`, `until` → future sessions rebuilt |
+| `delete-weekly` | `seriesId` → future sessions of it removed, past ones kept |
+| `add-session` | `classId`, `date`, `start`, `end`, optional `mode` |
+| `update-session` | `sessionId`, any of `start` + `end`, `mode` (null = the class's), `status`, `topic` |
+| `delete-session` | `sessionId` |
+
+Timetable changes use the same code as the dashboard calendar (`lib/classSchedule/operations.ts`), in the class's timezone. A refusal is `{ "error": "<sentence>" }` with 400, 404 for a missing class or session, or 409 when a mode is set before the migration.
+
 ## 4. The one-click button
 
 What the button does, per file that is new or changed since it was last sent:
