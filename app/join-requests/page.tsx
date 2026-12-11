@@ -2,13 +2,13 @@
 
 export const dynamic = 'force-dynamic'
 
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import { useState, useEffect } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { PageHeader } from '@/components/ui/PageHeader'
 
 interface JoinRequest {
   id: string
@@ -126,8 +126,8 @@ export default function JoinRequestsDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10">
-      <PageHeader
-        breadcrumbs={[{ label: t('joinReq.title') }]}
+      <AdminHeader
+        title={t('joinReq.title')}
         actions={pending.length > 0 ? (
           <span className="px-2 py-1 bg-orange-500 text-white text-sm rounded-full font-medium">
             {pending.length} pending

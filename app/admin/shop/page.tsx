@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { HomeButton } from '@/components/ui/HomeButton'
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import { AssetPreviewOverlay, type PreviewPane } from '@/components/shop/AssetPreviewOverlay'
 import dynamicImport from 'next/dynamic'
 import {
@@ -411,6 +411,18 @@ export default function AdminShopPage() {
   const [form, setForm] = useState<ShopItemForm>(EMPTY_FORM)
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
   const [editingId, setEditingId] = useState<string | null>(null)
+  /*
+    One job at a time: the page used to stack the item form, the item list,
+    prizes to hand out, every purchase and every balance on one long scroll.
+    The form opens only when making or editing an item.
+  */
+  const [tab, setTab] = useState<'items' | 'handout' | 'purchases' | 'balances'>('items')
+  const [showForm, setShowForm] = useState(false)
+  // ?tab=handout opens straight on that tab (the admin home links there).
+  useEffect(() => {
+    const want = new URLSearchParams(window.location.search).get('tab')
+    if (want === 'handout' || want === 'purchases' || want === 'balances') setTab(want)
+  }, [])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refunding, setRefunding] = useState<string | null>(null)
@@ -955,6 +967,7 @@ export default function AdminShopPage() {
 
       setForm(EMPTY_FORM)
       setEditingId(null)
+      setShowForm(false)
       setImageFile(null)
       setImagePreview(null)
       setSetDrafts([])
@@ -966,6 +979,9 @@ export default function AdminShopPage() {
 
   function handleEdit(item: ShopItem) {
     setEditingId(item.id)
+    setTab('items')
+    setShowForm(true)
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
     setForm({
       title: item.title,
       description: item.description ?? '',
@@ -1132,6 +1148,11 @@ export default function AdminShopPage() {
     )
   }
 
+  const handoutWaitingCount = redemptions.filter((r) =>
+    !r.refunded_at &&
+    !r.handed_out_at &&
+    (r.item_commodity_type === 'physical' || r.item_commodity_type === 'physical_blindbox')).length
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10">
       {/* ── Preview Modals ── */}
@@ -1217,30 +1238,53 @@ export default function AdminShopPage() {
           onDelete={async (id) => { await handleDelete(id) }}
         />
       )}
-      <header className="bg-white/80 backdrop-blur-sm shadow-sm sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8 flex items-center gap-3">
-          <HomeButton noSlash />
-          <h1 className="text-xl font-bold text-gray-900">{t('shopAdmin.pageTitle')}</h1>
-          <div className="ml-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.push('/admin/book-skins')}
-            >
-              📖 Book Skins
-            </Button>
-          </div>
-        </div>
-      </header>
+      <AdminHeader
+        title={t('shopAdmin.pageTitle')}
+        actions={
+          <Button
+            size="sm"
+            variant={showForm || editingId ? 'outline' : 'primary'}
+            onClick={() => {
+              if (showForm || editingId) {
+                setEditingId(null); setShowForm(false); setForm(EMPTY_FORM); setImageFile(null); setImagePreview(null); setSetDrafts([])
+              } else {
+                setTab('items'); setShowForm(true)
+              }
+            }}
+          >
+            {showForm || editingId ? t('adminHeader.closeForm') : t('shopAdmin.newItem')}
+          </Button>
+        }
+      />
 
-      <main className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8 space-y-10">
+      <main className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8 space-y-8">
         {error && (
           <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">
             {error}
           </div>
         )}
 
+        <nav className="flex flex-wrap gap-2 border-b border-gray-200" aria-label={t('shopAdmin.pageTitle')}>
+          {([
+            ['items', t('shopAdmin.tabItems', { count: items.length })],
+            ['handout', t('shopAdmin.tabHandout', { count: handoutWaitingCount })],
+            ['purchases', t('shopAdmin.tabPurchases')],
+            ['balances', t('shopAdmin.tabBalances')],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setTab(key)}
+              className={`-mb-px px-4 py-2 text-sm font-semibold border-b-2 transition-colors ${
+                tab === key ? 'border-primary-600 text-primary-700' : 'border-transparent text-gray-500 hover:text-gray-800'
+              } ${key === 'handout' && handoutWaitingCount > 0 && tab !== key ? 'text-amber-600' : ''}`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
         {/* ── Create / Edit Form ── */}
+        {tab === 'items' && (showForm || editingId) && (
         <section>
           <h2 className="text-lg font-bold text-gray-900 mb-4">
             {editingId ? t('shopAdmin.editItem') : t('shopAdmin.createItem')}
@@ -1646,22 +1690,23 @@ export default function AdminShopPage() {
                   <Button type="submit" disabled={submitting || uploadingImage || uploadingBlindbox}>
                     {uploadingBlindbox ? t('shopAdmin.uploadingImages') : uploadingImage ? t('shopAdmin.uploadingImage') : submitting ? t('status.saving') : editingId ? t('shopAdmin.saveChanges') : t('shopAdmin.createItemBtn')}
                   </Button>
-                  {editingId && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => { setEditingId(null); setForm(EMPTY_FORM); setImageFile(null); setImagePreview(null); setSetDrafts([]) }}
-                    >
-                      {t('action.cancel')}
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => { setEditingId(null); setShowForm(false); setForm(EMPTY_FORM); setImageFile(null); setImagePreview(null); setSetDrafts([]) }}
+                  >
+                    {t('action.cancel')}
+                  </Button>
                 </div>
               </form>
             </Card.Body>
           </Card>
         </section>
 
+        )}
+
         {/* ── Item List ── */}
+        {tab === 'items' && (
         <section>
           <h2 className="text-lg font-bold text-gray-900 mb-4">{t('shopAdmin.items')}</h2>
           {items.length === 0 ? (
@@ -1872,8 +1917,10 @@ export default function AdminShopPage() {
           )}
         </section>
 
+        )}
+
         {/* ── Physical prizes waiting to be handed out ── */}
-        {(() => {
+        {tab === 'handout' && (() => {
           const waiting = redemptions
             .filter((r) =>
               !r.refunded_at &&
@@ -1927,6 +1974,7 @@ export default function AdminShopPage() {
         })()}
 
         {/* ── Redemption Log ── */}
+        {tab === 'purchases' && (
         <section>
           <h2 className="text-lg font-bold text-gray-900 mb-4">{t('shopAdmin.redemptions')}</h2>
           <Card>
@@ -2028,7 +2076,10 @@ export default function AdminShopPage() {
           </Card>
         </section>
 
+        )}
+
         {/* ── Student Balances ── */}
+        {tab === 'balances' && (
         <section>
           <h2 className="text-lg font-bold text-gray-900 mb-2">{t('shopAdmin.balances')}</h2>
           <p className="text-sm text-gray-500 mb-4">
@@ -2069,6 +2120,7 @@ export default function AdminShopPage() {
             </Card.Body>
           </Card>
         </section>
+        )}
       </main>
     </div>
   )

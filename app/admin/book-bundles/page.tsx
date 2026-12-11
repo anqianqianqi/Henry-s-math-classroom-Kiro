@@ -17,6 +17,7 @@ export const dynamic = 'force-dynamic'
  * frame, same palette, with the corner clusters only on the cover.
  */
 
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import { ART_STYLES } from '@/lib/art-styles'
 import { useCallback, useEffect, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
@@ -430,7 +431,7 @@ export default function BookBundlesAdminPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10">
-      <PageHeader breadcrumbs={[{ label: t('nav.decorations'), href: '/decorations' }, { label: t('bundle.pageTitle') }]} />
+      <AdminHeader title={t('bundle.pageTitle')} maxWidth="max-w-6xl" />
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">

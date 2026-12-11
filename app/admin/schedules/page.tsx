@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { PageHeader } from '@/components/ui/PageHeader'
+import { AdminHeader } from '@/components/admin/AdminHeader'
 
 interface Schedule {
   id: string
@@ -51,6 +51,8 @@ export default function SchedulesPage() {
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
+  // The create form stays folded away until asked for, so the list is what you see first.
+  const [showCreate, setShowCreate] = useState(false)
 
   // New schedule form
   const [newClassId, setNewClassId] = useState('')
@@ -78,11 +80,26 @@ export default function SchedulesPage() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { router.push('/login'); return }
 
-    // Load schedules with class names
-    const { data: schedulesData } = await supabase
-      .from('class_challenge_schedules')
-      .select('*, classes(name)')
-      .order('created_at', { ascending: false })
+    // The four lists are independent: fetch them together, not one after another.
+    const [{ data: schedulesData }, { data: classesData }, { data: tagsData }, { data: groupsData }] = await Promise.all([
+      supabase
+        .from('class_challenge_schedules')
+        .select('*, classes(name)')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('classes')
+        .select('id, name')
+        .eq('is_active', true)
+        .order('name'),
+      supabase
+        .from('challenge_tags')
+        .select('id, challenge_tag_names(language, name)')
+        .order('created_at'),
+      supabase
+        .from('tag_groups')
+        .select('id, tag_group_names(language, name), tag_group_members(tag_id)')
+        .order('created_at'),
+    ])
 
     const formatted = (schedulesData || []).map((s: any) => ({
       ...s,
@@ -90,19 +107,8 @@ export default function SchedulesPage() {
     }))
     setSchedules(formatted)
 
-    // Load classes
-    const { data: classesData } = await supabase
-      .from('classes')
-      .select('id, name')
-      .eq('is_active', true)
-      .order('name')
     setClasses(classesData || [])
 
-    // Load tags
-    const { data: tagsData } = await supabase
-      .from('challenge_tags')
-      .select('id, challenge_tag_names(language, name)')
-      .order('created_at')
     const tagList = (tagsData || []).map((t: any) => {
       const en = t.challenge_tag_names?.find((n: any) => n.language === 'en')?.name
       const zh = t.challenge_tag_names?.find((n: any) => n.language === 'zh')?.name
@@ -110,11 +116,6 @@ export default function SchedulesPage() {
     })
     setTags(tagList)
 
-    // Load tag groups
-    const { data: groupsData } = await supabase
-      .from('tag_groups')
-      .select('id, tag_group_names(language, name), tag_group_members(tag_id)')
-      .order('created_at')
     const groupList = (groupsData || []).map((g: any) => {
       const en = g.tag_group_names?.find((n: any) => n.language === 'en')?.name
       const zh = g.tag_group_names?.find((n: any) => n.language === 'zh')?.name
@@ -122,6 +123,7 @@ export default function SchedulesPage() {
       return { id: g.id, name: en || zh || 'Group', tag_ids: tagIds }
     })
     setTagGroups(groupList)
+    if (formatted.length === 0) setShowCreate(true)
 
     setLoading(false)
   }
@@ -152,6 +154,7 @@ export default function SchedulesPage() {
       setNewTagIds([])
       setNewFrequency('daily')
       setNewPerDay(1)
+      setShowCreate(false)
       await loadData()
     }
     setCreating(false)
@@ -245,105 +248,17 @@ export default function SchedulesPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10">
-      <PageHeader breadcrumbs={[{ label: t('admin.section') }, { label: t('admin.scheduler') }]} maxWidth="max-w-4xl" />
+      <AdminHeader
+        title={t('admin.scheduler')}
+        maxWidth="max-w-4xl"
+        actions={
+          <Button size="sm" variant={showCreate ? 'outline' : 'primary'} onClick={() => setShowCreate(v => !v)}>
+            {showCreate ? t('adminHeader.closeForm') : t('admin.newSchedule')}
+          </Button>
+        }
+      />
 
       <main className="max-w-4xl mx-auto px-4 py-8 sm:px-6 lg:px-8 space-y-6">
-        {/* Create new schedule */}
-        <Card>
-          <Card.Header>
-            <Card.Title>{t('admin.createSchedule')}</Card.Title>
-            <p className="text-sm text-gray-600 mt-1">
-              Auto-assign challenges from selected tags to a class on a recurring schedule.
-            </p>
-          </Card.Header>
-          <Card.Body>
-            {error && <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">{error}</div>}
-
-            <div className="space-y-4">
-              {/* Class */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin.class')}</label>
-                <select
-                  value={newClassId}
-                  onChange={e => setNewClassId(e.target.value)}
-                  className="w-full px-4 py-2 border-2 border-gray-200 rounded-xl bg-white"
-                >
-                  <option value="">{t('admin.selectClass')}</option>
-                  {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
-
-              {/* Tags */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin.tagPool')}</label>
-                {tagGroups.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mb-2">
-                    <span className="text-xs text-gray-400 self-center mr-1">Groups:</span>
-                    {tagGroups.map(group => (
-                      <button
-                        key={group.id}
-                        type="button"
-                        onClick={() => setNewTagIds(prev => [...new Set([...prev, ...group.tag_ids])])}
-                        className="px-2.5 py-1 bg-blue-50 text-blue-600 rounded-full text-xs hover:bg-blue-100 border border-blue-200"
-                      >
-                        📁 {group.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  {tags.map(tag => (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      onClick={() => toggleTag(tag.id)}
-                      className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                        newTagIds.includes(tag.id)
-                          ? 'bg-primary-600 text-white'
-                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                      }`}
-                    >
-                      {tag.name}
-                    </button>
-                  ))}
-                  {tags.length === 0 && <p className="text-sm text-gray-400">{t('admin.noTagsYet')}</p>}
-                </div>
-              </div>
-
-              {/* Frequency + per day */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin.frequency')}</label>
-                  <select
-                    value={newFrequency}
-                    onChange={e => setNewFrequency(e.target.value)}
-                    className="w-full px-4 py-2 border-2 border-gray-200 rounded-xl bg-white"
-                  >
-                    <option value="daily">{t('admin.freqDaily')}</option>
-                    <option value="weekdays">{t('admin.freqWeekdaysOnly')}</option>
-                    <option value="weekly">{t('admin.freqWeeklyMondays')}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin.challengesPerDay')}</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={5}
-                    value={newPerDay}
-                    onChange={e => setNewPerDay(parseInt(e.target.value) || 1)}
-                    className="w-full px-4 py-2 border-2 border-gray-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <Button onClick={createSchedule} disabled={creating} isLoading={creating}>
-                + Create Schedule
-              </Button>
-            </div>
-          </Card.Body>
-        </Card>
-
         {/* Existing schedules */}
         <Card>
           <Card.Header>
@@ -472,6 +387,104 @@ export default function SchedulesPage() {
             )}
           </Card.Body>
         </Card>
+
+        {/* Create new schedule */}
+        {showCreate && (
+          <Card>
+            <Card.Header>
+              <Card.Title>{t('admin.createSchedule')}</Card.Title>
+              <p className="text-sm text-gray-600 mt-1">
+                Auto-assign challenges from selected tags to a class on a recurring schedule.
+              </p>
+            </Card.Header>
+            <Card.Body>
+              {error && <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">{error}</div>}
+
+              <div className="space-y-4">
+                {/* Class */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin.class')}</label>
+                  <select
+                    value={newClassId}
+                    onChange={e => setNewClassId(e.target.value)}
+                    className="w-full px-4 py-2 border-2 border-gray-200 rounded-xl bg-white"
+                  >
+                    <option value="">{t('admin.selectClass')}</option>
+                    {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+
+                {/* Tags */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin.tagPool')}</label>
+                  {tagGroups.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      <span className="text-xs text-gray-400 self-center mr-1">Groups:</span>
+                      {tagGroups.map(group => (
+                        <button
+                          key={group.id}
+                          type="button"
+                          onClick={() => setNewTagIds(prev => [...new Set([...prev, ...group.tag_ids])])}
+                          className="px-2.5 py-1 bg-blue-50 text-blue-600 rounded-full text-xs hover:bg-blue-100 border border-blue-200"
+                        >
+                          📁 {group.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {tags.map(tag => (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        onClick={() => toggleTag(tag.id)}
+                        className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                          newTagIds.includes(tag.id)
+                            ? 'bg-primary-600 text-white'
+                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        }`}
+                      >
+                        {tag.name}
+                      </button>
+                    ))}
+                    {tags.length === 0 && <p className="text-sm text-gray-400">{t('admin.noTagsYet')}</p>}
+                  </div>
+                </div>
+
+                {/* Frequency + per day */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin.frequency')}</label>
+                    <select
+                      value={newFrequency}
+                      onChange={e => setNewFrequency(e.target.value)}
+                      className="w-full px-4 py-2 border-2 border-gray-200 rounded-xl bg-white"
+                    >
+                      <option value="daily">{t('admin.freqDaily')}</option>
+                      <option value="weekdays">{t('admin.freqWeekdaysOnly')}</option>
+                      <option value="weekly">{t('admin.freqWeeklyMondays')}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{t('admin.challengesPerDay')}</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={5}
+                      value={newPerDay}
+                      onChange={e => setNewPerDay(parseInt(e.target.value) || 1)}
+                      className="w-full px-4 py-2 border-2 border-gray-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+
+                <Button onClick={createSchedule} disabled={creating} isLoading={creating}>
+                  + Create Schedule
+                </Button>
+              </div>
+            </Card.Body>
+          </Card>
+        )}
       </main>
     </div>
   )

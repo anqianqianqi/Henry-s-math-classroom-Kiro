@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import TagInput, { TagOption } from '@/components/TagInput'
-import { HomeButton } from '@/components/ui/HomeButton'
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import {
   previewChallenge,
   generateChallenge,
@@ -208,8 +208,9 @@ export default function GenerativeTemplatesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10 p-4 sm:p-8">
-      <div className="max-w-6xl mx-auto">
+    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10">
+      <AdminHeader title={t('genTpl.pageTitle')} maxWidth="max-w-6xl" />
+      <div className="max-w-6xl mx-auto p-4 sm:p-8">
         {notification && (
           <Notification
             message={notification.message}
@@ -260,16 +261,6 @@ function TemplateListView({
   return (
     <>
       <div className="mb-8">
-        <div className="flex items-center gap-2 mb-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => window.history.back()}
-          >
-            ← Back
-          </Button>
-          <HomeButton />
-        </div>
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">

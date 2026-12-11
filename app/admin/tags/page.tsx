@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { PageHeader } from '@/components/ui/PageHeader'
+import { AdminHeader } from '@/components/admin/AdminHeader'
 
 interface TagName {
   language: string
@@ -36,6 +36,9 @@ export default function TagManagementPage() {
   const [editNameEn, setEditNameEn] = useState('')
   const [editNameZh, setEditNameZh] = useState('')
   const [tagSearch, setTagSearch] = useState('')
+  // The create form opens from the header button (and on its own when there are no tags yet).
+  const [showCreate, setShowCreate] = useState(false)
+
   // Tag Groups
   const [groups, setGroups] = useState<TagGroup[]>([])
   const [newGroupNameEn, setNewGroupNameEn] = useState('')
@@ -59,28 +62,26 @@ export default function TagManagementPage() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { router.push('/login'); return }
 
-    // Verify teacher
-    const { data: roles } = await supabase
-      .from('user_roles')
-      .select('role_id')
-      .eq('user_id', user.id)
-      .is('class_id', null)
-
-    if (roles && roles.length > 0) {
-      const { data: roleData } = await supabase
-        .from('roles')
-        .select('name')
-        .in('id', roles.map((r: any) => r.role_id))
-      const isTeacher = roleData?.some((r: any) => r.name === 'teacher' || r.name === 'administrator')
-      if (!isTeacher) { router.push('/dashboard'); return }
-    } else {
-      router.push('/dashboard'); return
-    }
-
-    const { data: tagsData } = await supabase
-      .from('challenge_tags')
-      .select('id, challenge_tag_names(language, name)')
-      .order('created_at')
+    // Verify teacher (one joined query), and load tags and groups alongside it:
+    // three round trips at once instead of four in a row.
+    const [{ data: roles }, { data: tagsData }, { data: groupsData }] = await Promise.all([
+      supabase
+        .from('user_roles')
+        .select('roles!inner(name)')
+        .eq('user_id', user.id)
+        .is('class_id', null),
+      supabase
+        .from('challenge_tags')
+        .select('id, challenge_tag_names(language, name)')
+        .order('created_at'),
+      supabase
+        .from('tag_groups')
+        .select('id, tag_group_names(language, name), tag_group_members(tag_id)')
+        .order('created_at'),
+    ])
+    const isTeacher = (roles as any[] | null)?.some((r: any) =>
+      r.roles?.name === 'teacher' || r.roles?.name === 'administrator')
+    if (!isTeacher) { router.push('/dashboard'); return }
 
     const formatted = (tagsData || []).map((t: any) => ({
       id: t.id,
@@ -88,12 +89,8 @@ export default function TagManagementPage() {
     }))
 
     setTags(formatted)
+    if (formatted.length === 0) setShowCreate(true)
     
-    // Load tag groups with their members
-    const { data: groupsData } = await supabase
-      .from('tag_groups')
-      .select('id, tag_group_names(language, name), tag_group_members(tag_id)')
-      .order('created_at')
 
     const formattedGroups = (groupsData || []).map((g: any) => ({
       id: g.id,
@@ -258,10 +255,26 @@ export default function TagManagementPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10">
-      <PageHeader breadcrumbs={[{ label: t('admin.section') }, { label: t('admin.tags') }]} maxWidth="max-w-4xl" />
+      <AdminHeader
+        title={t('admin.tags')}
+        maxWidth="max-w-4xl"
+        actions={
+          <Button size="sm" variant={showCreate ? 'outline' : 'primary'} onClick={() => setShowCreate(v => !v)}>
+            {showCreate ? t('adminHeader.closeForm') : t('admin.newTagBtn')}
+          </Button>
+        }
+      />
 
       <main className="max-w-4xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
-        {/* Create new tag */}
+        {/* Errors from any form on the page, outside the foldable card so they always show. */}
+        {error && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+            {error}
+          </div>
+        )}
+
+        {/* Create new tag — folded away until asked for */}
+        {showCreate && (
         <Card className="mb-6">
           <Card.Header>
             <Card.Title>{t('admin.createTag')}</Card.Title>
@@ -270,11 +283,6 @@ export default function TagManagementPage() {
             </p>
           </Card.Header>
           <Card.Body>
-            {error && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-                {error}
-              </div>
-            )}
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -306,6 +314,8 @@ export default function TagManagementPage() {
             </div>
           </Card.Body>
         </Card>
+
+        )}
 
         {/* Tag list */}
         <Card>
