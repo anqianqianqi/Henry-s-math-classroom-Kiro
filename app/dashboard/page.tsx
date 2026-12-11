@@ -14,6 +14,7 @@ import { schoolDateString, convertOccurrence, zoneLabel, SCHOOL_TIMEZONE } from 
 import { useViewerZone } from '@/components/ui/useViewerZone'
 import dynamicImport from 'next/dynamic'
 import StudentStudyCurve from '@/components/StudentStudyCurve'
+import { AdminTeacherHome } from '@/components/admin/AdminTeacherHome'
 import { WelcomeCard } from '@/components/dashboard/WelcomeCard'
 import type { CalendarDay } from '@/components/dashboard/MonthCalendar'
 import { ClassAssignmentModal } from '@/components/dashboard/ClassAssignmentModal'
@@ -980,6 +981,12 @@ export default function DashboardPage() {
           </>
         )}
 
+        {/* A teacher gets the to-do counts and tools instead of the student
+            tiles: pet room, balances and decorations are a student's page. */}
+        {(isTeacher || isAdmin) ? (
+          <div className="mb-8"><AdminTeacherHome /></div>
+        ) : (
+        <>
         {/* Stats Cards.
 
             The pet room is one of them now — a 2×2 block with the day's tiles
@@ -1288,28 +1295,7 @@ export default function DashboardPage() {
             </Card>
           )}
         </div>
-
-        {/* Join Requests - Teacher only */}
-        {isTeacher && stats.pendingRequests > 0 && (
-          <Card 
-            className="mb-8 cursor-pointer hover:shadow-lg transition-shadow border-orange-200 bg-orange-50"
-            onClick={() => router.push('/join-requests')}
-          >
-            <Card.Body>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-3xl hidden sm:inline">📋</span>
-                  <div>
-                    <p className="font-semibold text-gray-900">
-                      {stats.pendingRequests} Pending Join Request{stats.pendingRequests !== 1 ? 's' : ''}
-                    </p>
-                    <p className="text-sm text-gray-600">Students are waiting to join your classes</p>
-                  </div>
-                </div>
-                <span className="text-gray-400">→</span>
-              </div>
-            </Card.Body>
-          </Card>
+        </>
         )}
 
         {/* ── Study Curve — students only ─────────────────────────────── */}
