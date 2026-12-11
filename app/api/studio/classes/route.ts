@@ -98,6 +98,9 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     if (error instanceof HubError) return studioFail(error.message, error.status)
     console.error('[studio/classes]', error)
-    return studioFail('The change could not be saved. Try again.', 500)
+    // Only signed-in teachers reach this, so say what the database said: it is
+    // what makes a problem fixable from a screenshot.
+    const detail = (error as any)?.message || (error as any)?.code
+    return studioFail(detail ? `The website could not do that: ${detail}` : 'The change could not be saved. Try again.', 500)
   }
 }

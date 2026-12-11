@@ -348,6 +348,8 @@ async function classStudents(supabase: StudioDb, classId: string): Promise<Perso
 
 const UPCOMING_SESSIONS = 8
 const PAST_SESSIONS = 30
+/** Ids per .in() filter, to keep each request URL well under PostgREST's limit. */
+const ID_BATCH = 100
 
 export interface ClassView {
   today: string
@@ -393,27 +395,29 @@ export async function readClass(supabase: StudioDb, classId: string, today = sch
 
   const rows = [...upcomingRead.rows, ...pastRead.rows]
   const dates = rows.map((r: any) => r.occurrence_date).sort()
+  // This class's problems on those dates. The class's assignments come first and
+  // the problems are then read in small batches, so a long-running class never
+  // builds a request URL too long for the database.
   const problemsAt = new Map<string, Array<{ id: string; title: string }>>()
   if (dates.length > 0) {
-    const { data: challenges, error } = await supabase
+    const { data: links, error: linkError } = await supabase
+      .from('challenge_assignments')
+      .select('challenge_id')
+      .eq('class_id', classId)
+    if (linkError) throw linkError
+    const ids = Array.from(new Set(((links as any[]) || []).map(l => l.challenge_id).filter(Boolean)))
+    const batches: string[][] = []
+    for (let i = 0; i < ids.length; i += ID_BATCH) batches.push(ids.slice(i, i + ID_BATCH))
+    const reads = await Promise.all(batches.map(batch => supabase
       .from('daily_challenges')
       .select('id, title, challenge_date')
       .eq('is_hidden', false)
       .gte('challenge_date', dates[0])
       .lte('challenge_date', dates[dates.length - 1])
-    if (error) throw error
-    const list = (challenges as any[]) || []
-    if (list.length > 0) {
-      const { data: links, error: linkError } = await supabase
-        .from('challenge_assignments')
-        .select('challenge_id, class_id')
-        .eq('class_id', classId)
-        .in('challenge_id', list.map(x => x.id))
-      if (linkError) throw linkError
-      const byId = new Map(list.map(x => [x.id, x]))
-      for (const link of (links as any[]) || []) {
-        const ch = byId.get(link.challenge_id)
-        if (!ch) continue
+      .in('id', batch)))
+    for (const read of reads) {
+      if (read.error) throw read.error
+      for (const ch of (read.data as any[]) || []) {
         const at = problemsAt.get(ch.challenge_date) || []
         at.push({ id: ch.id, title: ch.title ?? '' })
         problemsAt.set(ch.challenge_date, at)

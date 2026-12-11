@@ -224,6 +224,21 @@ describe('one class in full for the Studio class page', () => {
     expect(past.filters).toContainEqual(['class_id', 'eq', C1])
   })
 
+  it('reads a long-running class\'s problems in small batches', async () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({ challenge_id: `ch${i}`, class_id: C1 }))
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: { ...ROWS, challenge_assignments: many } })
+    expect((await POST(post({ action: 'detail', classId: C1 }))).status).toBe(200)
+    const reads = fake.calls.filter(c => c.table === 'daily_challenges')
+    expect(reads.map(r => (r.filters.find(f => f[0] === 'id')![2] as string[]).length)).toEqual([100, 100, 50])
+  })
+
+  it('says what went wrong when the database refuses', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: ROWS, failures: { class_schedule_series: { select: 'permission denied' } } })
+    const res = await POST(post({ action: 'detail', classId: C1 }))
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toContain('permission denied')
+  })
+
   it('says when the class is gone', async () => {
     const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: { ...ROWS, classes: [] } })
     expect((await POST(post({ action: 'detail', classId: C1 }))).status).toBe(404)
