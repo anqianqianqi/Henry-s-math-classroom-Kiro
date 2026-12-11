@@ -11,7 +11,9 @@
  * POST { action, ... } -> changes a class or its timetable from the Studio's
  * Classes tab: create, update, add-weekly, update-weekly, delete-weekly,
  * add-session, update-session, delete-session, add-recording, and the class's
- * students: roster, find-people, add-student, remove-student. See changeClass in
+ * students: roster, find-people, add-student, remove-student. `detail` returns
+ * one class in full (students, weekly times, upcoming and past sessions with
+ * recordings) for the Studio's class page. See changeClass in
  * lib/studio/hub.ts for each action's fields.
  */
 

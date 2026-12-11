@@ -151,6 +151,10 @@ export function fakeSupabase(opts: FakeOptions = {}) {
         call.op = 'delete'
         return builder
       },
+      lt(column: string, value: unknown) {
+        call.filters.push([column, 'lt', value])
+        return builder
+      },
       lte(column: string, value: unknown) {
         call.filters.push([column, 'lte', value])
         return builder

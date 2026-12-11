@@ -204,3 +204,29 @@ describe('class students from the Studio', () => {
     expect((await POST(post({ action: 'add-student', classId: C1, userId: 'nope' }))).status).toBe(400)
   })
 })
+
+describe('one class in full for the Studio class page', () => {
+  it('returns the class, students, times, sessions with problems and recordings', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: {
+      ...ROWS,
+      class_members: [{ user_id: 'u1', roles: { name: 'student' }, profiles: { full_name: 'Amy', email: 'a@x.com' } }],
+      session_materials: [{ occurrence_id: S1, file_url: 'https://pan.baidu.com/s/abc' }],
+    } })
+    const res = await POST(post({ action: 'detail', classId: C1 }))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.class).toMatchObject({ id: C1, name: 'Algebra 1', mode: 'remote', meetingUrl: 'https://zoom.us/j/1', students: 1 })
+    expect(body.class.series).toEqual([{ id: SER, weekday: 1, start: '16:00', end: '17:00', from: '2026-09-01', until: null }])
+    expect(body.students).toEqual([{ id: 'u1', name: 'Amy', email: 'a@x.com' }])
+    const first = body.upcoming.find((x: any) => x.id === S1)
+    expect(first).toMatchObject({ date: '2026-12-14', mode: 'in_person', modeOverride: true, recording: 'https://pan.baidu.com/s/abc', problems: [{ id: 'ch1', title: 'Exponent 12' }] })
+    const past = fake.calls.find(c => c.table === 'class_occurrences' && c.filters.some(f => f[1] === 'lt'))!
+    expect(past.filters).toContainEqual(['class_id', 'eq', C1])
+  })
+
+  it('says when the class is gone', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: { ...ROWS, classes: [] } })
+    expect((await POST(post({ action: 'detail', classId: C1 }))).status).toBe(404)
+  })
+})
+

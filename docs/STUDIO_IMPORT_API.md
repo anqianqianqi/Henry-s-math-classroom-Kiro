@@ -135,6 +135,7 @@ Content-Type: application/json
 | `update-session` | `sessionId`, any of `start` + `end`, `mode` (null = the class's), `status`, `topic` |
 | `delete-session` | `sessionId` |
 | `add-recording` | `sessionId`, `url` (the class's shared Baidu folder link), optional `title`, `description` → a "recording" material on that session; the same link twice is a no-op |
+| `detail` | `classId` → `{ today, meetingModeReady, class, students, upcoming, past }`: the class (as in the week view), its students, the next 8 sessions and the last 30, each session shaped as in the week view with its problems and recording link |
 | `roster` | `classId` → `{ students: [{ id, name, email }] }`, students only, by name |
 | `find-people` | `query` (2+ letters, name or email) → `{ people: [{ id, name, email }] }`, at most 20 |
 | `add-student` | `classId`, `userId` → enrolls as a student; `alreadyIn: true` if already a member |
