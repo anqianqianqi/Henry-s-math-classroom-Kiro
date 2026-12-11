@@ -1289,6 +1289,24 @@ export default function DashboardPage() {
           )}
         </div>
 
+        {/* Admin home — one place for what needs the teacher today */}
+        {(isTeacher || isAdmin) && (
+          <Card
+            className="mb-4 cursor-pointer hover:shadow-lg transition-shadow"
+            onClick={() => router.push('/admin')}
+          >
+            <Card.Body>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-semibold text-gray-900">{t('adminHome.open')}</p>
+                  <p className="text-sm text-gray-600">{t('adminHome.openHint')}</p>
+                </div>
+                <span className="text-gray-400">→</span>
+              </div>
+            </Card.Body>
+          </Card>
+        )}
+
         {/* Join Requests - Teacher only */}
         {isTeacher && stats.pendingRequests > 0 && (
           <Card 
