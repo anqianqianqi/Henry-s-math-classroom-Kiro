@@ -131,6 +131,24 @@ export default function InlinePet() {
     speechRef.current = setTimeout(() => setSpeech(null), 3200)
   }
 
+  /*
+    A cheer from the page: the dashboard sends 'didi-pet-cheer' when a
+    student has handed in everything due today. The message arrives already
+    translated, since this component does not know the reader's language.
+  */
+  useEffect(() => {
+    function cheer(e: Event) {
+      const message = (e as CustomEvent).detail?.message as string | undefined
+      if (timerRef.current) clearTimeout(timerRef.current)
+      setPose('playing')
+      if (message) say(message)
+      timerRef.current = setTimeout(() => advance('playing'), 4000)
+    }
+    window.addEventListener('didi-pet-cheer', cheer)
+    return () => window.removeEventListener('didi-pet-cheer', cheer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [advance])
+
   function handleClick() {
     setShowPopover(v => !v)
     say('( ´ ▽ ` )')

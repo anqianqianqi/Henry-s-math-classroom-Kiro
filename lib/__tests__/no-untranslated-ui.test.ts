@@ -59,7 +59,6 @@ const BASELINE = new Set([
   'app/challenges/page.tsx',
   'app/classes/[id]/edit/page.tsx',
   'app/classes/new/page.tsx',
-  'app/dashboard/page.tsx',
   'app/decorations/pet-room/page.tsx',
   'components/BookCoverLivePreview.tsx',
   'components/ChallengeTemplates.tsx',

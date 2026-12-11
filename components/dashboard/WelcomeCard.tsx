@@ -74,6 +74,11 @@ export interface WelcomeCardProps {
    * the month, and the list only ever holds a handful of recent ones.
    */
   onOpenProblem?: (problemId: string) => void
+  /**
+   * Replaces the problem list on the left. The student home passes its
+   * Do next list here (DoNextList); a teacher keeps the list.
+   */
+  leftSlot?: React.ReactNode
 }
 
 const PALETTE_LABEL: Record<string, TranslationKey> = {
@@ -89,7 +94,7 @@ export function WelcomeCard({
   challenges, collapsedCount, expanded, onToggleExpanded,
   onOpenChallenge, onCreateChallenge,
   month, onMonthChange, days, today, onDayClick, onOpenAssignment, onOpenProblemSet, onOpenSolutions, viewerTimezone,
-  onOpenProblem,
+  onOpenProblem, leftSlot,
 }: WelcomeCardProps) {
   const { t, language } = useLanguage()
   const shown = expanded ? challenges : challenges.slice(0, collapsedCount)
@@ -162,9 +167,11 @@ export function WelcomeCard({
       {/* 25/75 above 1024px, stacked below it. Two columns on a narrow window
           would leave the calendar with ~40px cells, narrower than a two-digit
           date; stacked, it gets the full width instead. */}
-      <div className="grid gap-8 items-start grid-cols-1 lg:grid-cols-[1fr_3fr]">
+      {/* A student's Do next gets more room (2/5): its big Next up button
+          is the point of the card, and a 25% column squeezed it. */}
+      <div className={`grid gap-8 items-start grid-cols-1 ${leftSlot ? 'lg:grid-cols-[2fr_3fr]' : 'lg:grid-cols-[1fr_3fr]'}`}>
         {/* ── Left: the reader's problems, with room for their titles ── */}
-        <div>
+        {leftSlot ? <div>{leftSlot}</div> : <div>
           {/* Not "Today" either. The heading sat over a list that is topped up
               with recent problems whenever today is thin, so it made the same
               claim the per-entry labels used to. */}
@@ -241,7 +248,7 @@ export function WelcomeCard({
               )}
             </div>
           )}
-        </div>
+        </div>}
 
         {/* ── Right: the month ────────────────────────────── */}
         <MonthCalendar
@@ -253,6 +260,7 @@ export function WelcomeCard({
           palette={palette}
           viewerTimezone={viewerTimezone}
           onProblemClick={onOpenProblem}
+          startInWeek={Boolean(leftSlot)}
           onDayClick={onDayClick}
           headerAction={(onOpenAssignment || onOpenProblemSet || onOpenSolutions) && (
             /* Both authoring buttons share the calendar's one header slot. */
