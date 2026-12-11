@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import NotificationBell from '@/components/NotificationBell'
 import { AnnouncementButton } from '@/components/AnnouncementButton'
-import { schoolDateString, convertOccurrence, zoneLabel, SCHOOL_TIMEZONE } from '@/lib/utils/timezone'
+import { schoolDateString } from '@/lib/utils/timezone'
 import { useViewerZone } from '@/components/ui/useViewerZone'
 import dynamicImport from 'next/dynamic'
 import StudentStudyCurve from '@/components/StudentStudyCurve'
@@ -20,7 +20,10 @@ import type { CalendarDay } from '@/components/dashboard/MonthCalendar'
 import { ClassAssignmentModal } from '@/components/dashboard/ClassAssignmentModal'
 import { DaySessionsModal } from '@/components/dashboard/DaySessionsModal'
 import { ProblemSetModal } from '@/components/dashboard/ProblemSetModal'
-import { printableClasses } from '@/lib/problemSet/viewer'
+import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
+import type { DashboardData, MonthRaw } from '@/lib/dashboard/dashboardServer'
+import { buildCalendarDays, computeDayStreak, monthRange, welcomeChallenges } from '@/lib/dashboard/clientViews'
+import { PageError, PageSkeleton } from '@/components/ui/PageStatus'
 import { TileHead } from '@/components/dashboard/TileHead'
 import { DEFAULT_PALETTE_ID, paletteById } from '@/lib/ui/paperCard'
 import { dashboardCardArt, dashboardCardFrame, type DashboardCardArt } from '@/lib/ui/dashboardCardArt'
@@ -110,9 +113,7 @@ export default function DashboardPage() {
    * would drift from the panel the first time either changed, and a student
    * would see a count that disagreed with the list it points at.
    *
-   * Its own query rather than a ninth field on `stats`, which is built in two
-   * places — one for teachers and one for students — and would need the same
-   * count added to both.
+   * Counted on the server with the rest of the page (dashboardServer.ts).
    */
   const [openBubbles, setOpenBubbles] = useState(0)
 
@@ -190,324 +191,68 @@ export default function DashboardPage() {
   */
   const { timezone: viewerTimezone } = useViewerZone()
 
-  useEffect(() => {
-    loadUser()
-  }, [])
-
   /*
-    Counted with head:true, so the database returns the number and none of the
-    rows — the tile needs a figure, not the questions themselves.
+    ── Loading ─────────────────────────────────────────────────
+    One request to /api/page-data/dashboard, which runs the thirty-odd queries
+    this page used to send from the browser next to the database instead (see
+    lib/dashboard/dashboardServer.ts). From China each browser query was a
+    round trip to the US, and many waited on the one before.
 
-    `now` is read at query time rather than from a stored value: a bubble
-    expires by the clock passing it, with nothing written to the row when it
-    does, so anything cached would keep counting a question that has quietly
-    gone stale.
+    A failure is retried once by fetchPageData, then shows the error screen
+    with Try again rather than a page of zeroes.
   */
+  const [loadError, setLoadError] = useState(false)
+  const [loadNonce, setLoadNonce] = useState(0)
+  /** The month the loaded calendar rows cover, and the rows themselves. */
+  const [monthRaw, setMonthRaw] = useState<{ key: string; raw: MonthRaw } | null>(null)
+
   useEffect(() => {
-    if (!user?.id) return
-    let cancelled = false
-
-    async function countOpenBubbles() {
-      const { count } = await supabase
-        .from('bubble_room_questions')
-        .select('*', { count: 'exact', head: true })
-        .eq('user_id', user.id)
-        .is('resolved_at', null)
-        .gt('expires_at', new Date().toISOString())
-
-      if (!cancelled) setOpenBubbles(count ?? 0)
-    }
-
-    // A missing count is a tile without a number, not an error worth showing.
-    countOpenBubbles().catch(() => {})
-    return () => { cancelled = true }
-  }, [user?.id, supabase])
-
-  async function loadUser() {
-    const { data: { user }, error } = await supabase.auth.getUser()
-    
-    if (error || !user) {
-      router.push('/login')
-      return
-    }
-
-    setUser(user)
-
-    // ── Parallel: profile + user_roles + card pigment ─────────────────────
-    // The palette read is allowed to fail: add-dashboard-palette.sql may not
-    // have been run yet, and a missing colour preference is a default, not an
-    // error. Same shape as the other optional preference reads on this page.
-    const [{ data: profile }, { data: userRoles, error: rolesError }, paletteResult] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', user.id).single(),
-      supabase.from('user_roles').select('role_id').eq('user_id', user.id).is('class_id', null),
-      Promise.resolve(
-        supabase.from('user_book_skin_preferences')
-          .select('dashboard_palette').eq('user_id', user.id).maybeSingle(),
-      ).catch(() => ({ data: null })),
-    ])
-
-    setProfile(profile)
-
-    const storedPalette = (paletteResult as any)?.data?.dashboard_palette
-    if (storedPalette) setPaletteId(storedPalette)
-
-    console.log('User roles:', { userRoles, rolesError, userId: user.id })
-
-    let hasTeacherRole = false
-    let hasAdminRole = false
-
-    if (userRoles && userRoles.length > 0) {
-      // Get role names
-      const { data: roleData } = await supabase
-        .from('roles')
-        .select('name')
-        .in('id', userRoles.map((r: any) => r.role_id))
-
-      console.log('Role names:', roleData)
-      hasTeacherRole = roleData?.some((r: any) => r.name === 'teacher') || false
-      hasAdminRole = roleData?.some((r: any) => r.name === 'administrator') || false
-      console.log('Is teacher?', hasTeacherRole, 'Is admin?', hasAdminRole)
-      setIsTeacher(hasTeacherRole || hasAdminRole)
-      setIsAdmin(hasAdminRole)
-    } else {
-      setIsTeacher(false)
-      setIsAdmin(false)
-    }
-
-    // ── Show the page immediately — don't wait for stats/challenges/pet room ─
-    // The page renders as soon as we have profile + role. Stats and challenges
-    // populate in the background without blocking the initial paint.
-    setLoading(false)
-
-    // ── Parallel: stats + today's challenges + pet room (non-blocking) ────
-    Promise.all([
-      loadStats(user.id, hasTeacherRole || hasAdminRole),
-      loadTodayChallenge(user.id, hasTeacherRole || hasAdminRole),
-      loadPetRoom(user.id),
-    ])
-  }
-
-  async function loadPetRoom(userId: string) {
-    try {
-      const { data: userRoom } = await supabase
-        .from('user_pet_room')
-        .select('background_id, selected_photo_url')
-        .eq('user_id', userId)
-        .maybeSingle()
-
-      let bgId = userRoom?.background_id ?? null
-
-      if (!bgId) {
-        const { data: defaultRoom } = await supabase
-          .from('pet_room_backgrounds')
-          .select('id')
-          .eq('is_default', true)
-          .eq('is_active', true)
-          .maybeSingle()
-        bgId = defaultRoom?.id ?? null
-      }
-
-      if (bgId) {
-        // Parallel: background data + animation zones
-        const [{ data: bg }, { data: bgAnim }] = await Promise.all([
-          supabase.from('pet_room_backgrounds')
-            .select('image_url, is_active, frame_overlay_url, frame_slot')
-            .eq('id', bgId).maybeSingle(),
-          Promise.resolve(supabase.from('pet_room_backgrounds')
-            .select('animation_zones')
-            .eq('id', bgId).maybeSingle()).catch(() => ({ data: null })),
-        ])
-        if (bg?.image_url && bg.is_active) {
-          setPetRoomBgUrl(bg.image_url)
-          setPetRoomFrameUrl(bg.frame_overlay_url ?? null)
-          setPetRoomFrameSlot(bg.frame_slot ?? null)
-          setPetRoomAnimZones((bgAnim as any)?.animation_zones ?? [])
+    const controller = new AbortController()
+    const range = monthRange(calendarMonth)
+    setLoadError(false)
+    fetchPageData<DashboardData>(
+      `/api/page-data/dashboard?from=${range.from}&to=${range.to}`,
+      { signal: controller.signal },
+    )
+      .then(data => {
+        setUser(data.user)
+        setProfile(data.profile)
+        setIsTeacher(data.isTeacher)
+        setIsAdmin(data.isAdmin)
+        if (data.paletteId) setPaletteId(data.paletteId)
+        if (data.stats) {
+          setStats({ ...data.stats, dayStreak: computeDayStreak(data.submissionTimes) })
         }
-      }
-
-      if (userRoom?.selected_photo_url) {
-        setUserPhotoUrl(userRoom.selected_photo_url)
-      }
-    } catch (_) {
-      // pet_room_backgrounds table may not exist yet — ignore
-    }
-  }
-
-  async function loadStats(userId: string, teacherRole: boolean = false) {
-    try {
-      if (teacherRole) {
-        // Teachers see all classes and all challenges — run counts in parallel
-        const [
-          { count: classesCount },
-          { count: challengesCount },
-          { count: pendingRequests },
-        ] = await Promise.all([
-          supabase.from('classes').select('*', { count: 'exact', head: true }),
-          supabase.from('daily_challenges').select('*', { count: 'exact', head: true }),
-          supabase.from('class_join_requests').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
-        ])
-
-        // Count ungraded homework submissions for teacher's assignments
-        try {
-          const { data: teacherAssignments } = await supabase
-            .from('homework_assignments')
-            .select('id')
-            .eq('created_by', userId)
-
-          if (teacherAssignments && teacherAssignments.length > 0) {
-            const assignmentIds = teacherAssignments.map((a: any) => a.id)
-            const { data: submissions } = await supabase
-              .from('homework_submissions')
-              .select('id')
-              .in('assignment_id', assignmentIds)
-
-            if (submissions && submissions.length > 0) {
-              const subIds = submissions.map((s: any) => s.id)
-              const { data: gradedIds } = await supabase
-                .from('homework_grades')
-                .select('submission_id')
-                .in('submission_id', subIds)
-                .eq('status', 'published')
-              const gradedSet = new Set((gradedIds || []).map((g: any) => g.submission_id))
-              setUngradedCount(subIds.filter((id: string) => !gradedSet.has(id)).length)
-            }
-          }
-        } catch { /* ignore — homework tables may not exist */ }
-
-        const newStats = {
-          classesCount: classesCount || 0,
-          challengesCount: challengesCount || 0,
-          dayStreak: 0,
-          pendingRequests: pendingRequests || 0,
-          totalScore: 0,
-          spendableBalance: 0,
-          taScore: 0,
-          taBalance: 0,
+        setOpenBubbles(data.openBubbles)
+        if (data.petRoom) {
+          setPetRoomBgUrl(data.petRoom.bgUrl)
+          setPetRoomFrameUrl(data.petRoom.frameUrl)
+          setPetRoomFrameSlot(data.petRoom.frameSlot as any)
+          setPetRoomAnimZones(data.petRoom.animZones)
+          setUserPhotoUrl(data.petRoom.userPhotoUrl)
         }
-        setStats(newStats)
-        return
-      }
+        setTodayChallenges(welcomeChallenges(data.today, id => {
+          try { return localStorage.getItem(`comment_seen_${id}`) } catch (_) { return null }
+        }))
+        setAssignedChallengeIds(data.assignedChallengeIds)
+        setMyClasses(data.classes)
+        setMonthRaw({ key: `${range.from}|${monthNonce}`, raw: data.month })
+        setLoading(false)
+      })
+      .catch(err => {
+        if (err?.name === 'AbortError') return
+        if (isUnauthorized(err)) { router.push('/login'); return }
+        console.error('Failed to load dashboard:', err)
+        setLoadError(true)
+      })
+    return () => controller.abort()
+    // Only the first load and Try again: stepping months has its own effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadNonce])
 
-      // Students: count only their classes and challenges — run class membership + submissions + wallet in parallel
-      const [
-        { data: userClassMemberships },
-        { data: submissionsForStreak },
-        walletResult,
-      ] = await Promise.all([
-        supabase.from('class_members').select('class_id').eq('user_id', userId),
-        supabase.from('challenge_submissions').select('submitted_at').eq('user_id', userId).order('submitted_at', { ascending: false }),
-        Promise.resolve(supabase.from('student_wallets').select('total_earned, spendable_balance, ta_earned, ta_balance').eq('user_id', userId).single()).catch(() => ({ data: null })),
-      ])
-
-      const memberCount = userClassMemberships?.length ?? 0
-
-      let challengesCount = 0
-      if (userClassMemberships && userClassMemberships.length > 0) {
-        const { data: assignmentData } = await supabase
-          .from('challenge_assignments')
-          .select('challenge_id')
-          .in('class_id', userClassMemberships.map(m => m.class_id))
-        const allChallengeIds = [...new Set(assignmentData?.map(a => a.challenge_id) || [])]
-        if (allChallengeIds.length > 0) {
-          const today = schoolDateString()
-          const { data: visibleChallenges } = await supabase
-            .from('daily_challenges')
-            .select('id')
-            .in('id', allChallengeIds)
-            .lte('challenge_date', today)
-          challengesCount = visibleChallenges?.length || 0
-        }
-      }
-
-      // Calculate day streak from challenge submissions
-      const submissions = submissionsForStreak
-
-      let dayStreak = 0
-      if (submissions && submissions.length > 0) {
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
-        
-        const submissionDates = submissions.map(s => {
-          const date = new Date(s.submitted_at)
-          date.setHours(0, 0, 0, 0)
-          return date.getTime()
-        })
-        
-        const uniqueDates = [...new Set(submissionDates)].sort((a, b) => b - a)
-        
-        const yesterday = new Date(today)
-        yesterday.setDate(yesterday.getDate() - 1)
-        
-        let currentDate = today.getTime()
-        const hasSubmissionToday = uniqueDates.includes(today.getTime())
-        const hasSubmissionYesterday = uniqueDates.includes(yesterday.getTime())
-        
-        if (hasSubmissionToday || hasSubmissionYesterday) {
-          if (!hasSubmissionToday) {
-            currentDate = yesterday.getTime()
-          }
-          
-          for (const dateTime of uniqueDates) {
-            if (dateTime === currentDate) {
-              dayStreak++
-              currentDate -= 24 * 60 * 60 * 1000
-            } else if (dateTime < currentDate) {
-              break
-            }
-          }
-        }
-      }
-
-      // Read total score and spendable balance — already fetched in parallel above
-      let totalScore = 0
-      let spendableBalance = 0
-      // Default 0 rather than undefined: before the migration runs these columns
-      // do not exist, and the card should read 0 rather than blank.
-      let taScore = 0
-      let taBalance = 0
-      try {
-        const walletData = (walletResult as any)?.data
-        if (walletData) {
-          totalScore = walletData.total_earned ?? 0
-          spendableBalance = walletData.spendable_balance ?? 0
-          taScore = walletData.ta_earned ?? 0
-          taBalance = walletData.ta_balance ?? 0
-        } else {
-          // Fallback: wallet not yet created, compute on the fly
-          const { data: gradedSubmissions } = await supabase
-            .from('challenge_submissions')
-            .select('points')
-            .eq('user_id', userId)
-            .not('points', 'is', null)
-          totalScore = gradedSubmissions?.reduce((sum: number, s: any) => sum + (s.points || 0), 0) || 0
-          spendableBalance = totalScore
-        }
-      } catch {
-        // If wallet table doesn't exist yet, fall back to submission sum
-        const { data: gradedSubmissions } = await supabase
-          .from('challenge_submissions')
-          .select('points')
-          .eq('user_id', userId)
-          .not('points', 'is', null)
-        totalScore = gradedSubmissions?.reduce((sum: number, s: any) => sum + (s.points || 0), 0) || 0
-        spendableBalance = totalScore
-      }
-
-      const newStats = {
-        classesCount: memberCount || 0,
-        challengesCount,
-        dayStreak,
-        pendingRequests: 0,
-        totalScore,
-        spendableBalance,
-        taScore,
-        taBalance,
-      }
-
-      setStats(newStats)
-    } catch (err) {
-      console.error('Failed to load stats:', err)
-    }
+  function retryLoad() {
+    setLoading(true)
+    setLoadNonce(n => n + 1)
   }
 
   async function handleSignOut() {
@@ -537,136 +282,38 @@ export default function DashboardPage() {
 
   /*
     ── The visible month ───────────────────────────────────────
-    Refetched when the reader steps back a month, and gated on the assignment
-    ids being resolved so a student's first paint does not query `.in('id', [])`
-    and then have to do it again.
-
-    A teacher's calendar is a timetable and carries no problems, so their path
-    skips the challenge queries entirely rather than fetching and discarding.
+    The first month arrives with the page. Stepping to another month, or a
+    teacher's edit bumping `monthNonce`, asks /api/page-data/dashboard/month
+    for just that month. The rows are laid onto days below, in the reader's
+    timezone, which is why a timezone change needs no refetch.
   */
   useEffect(() => {
     if (!user?.id) return
-    if (!isTeacher && assignedChallengeIds === null) return
+    const range = monthRange(calendarMonth)
+    const key = `${range.from}|${monthNonce}`
+    if (monthRaw?.key === key) return
+    const controller = new AbortController()
+    fetchPageData<MonthRaw>(
+      `/api/page-data/dashboard/month?from=${range.from}&to=${range.to}`,
+      { signal: controller.signal },
+    )
+      .then(raw => setMonthRaw({ key, raw }))
+      // A month that fails to load leaves the calendar on what it had; the rest
+      // of the page is already up and should not be replaced by an error.
+      .catch(err => { if (err?.name !== 'AbortError') console.error('Failed to load month:', err) })
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, calendarMonth, monthNonce])
 
-    let cancelled = false
-    const y = calendarMonth.getFullYear()
-    const m = calendarMonth.getMonth()
-    const pad = (n: number) => (n < 10 ? `0${n}` : String(n))
-    const from = `${y}-${pad(m + 1)}-01`
-    const to = `${y}-${pad(m + 1)}-${pad(new Date(y, m + 1, 0).getDate())}`
+  useEffect(() => {
+    if (!monthRaw) return
+    const range = monthRange(calendarMonth)
+    if (!monthRaw.key.startsWith(`${range.from}|`)) return
+    setCalendarDays(buildCalendarDays(monthRaw.raw, range, viewerTimezone))
+    // calendarMonth is read only to check the rows belong to it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monthRaw, viewerTimezone])
 
-    ;(async () => {
-      const days: Record<string, CalendarDay> = {}
-      const touch = (d: string) => (days[d] ||= { problems: [], classes: [] })
-
-      // ── Classes ──────────────────────────────────────────
-      // A student sees their own; a teacher sees every class running that day.
-      let classIds: string[] | null = null
-      if (!isTeacher) {
-        const { data: memberships } = await supabase
-          .from('class_members').select('class_id').eq('user_id', user.id)
-        classIds = [...new Set((memberships || []).map((r: any) => r.class_id))]
-      }
-
-      if (classIds === null || classIds.length > 0) {
-        // A teacher's rows carry what the day editor needs to write against;
-        // a student's would never be read, but one query for both beats two
-        // that differ by three columns.
-        /*
-          Fetched a day wider on each side than the month being shown.
-
-          A session is stored on the date it happens in the zone it was written
-          in, and the reader may be somewhere else: a 21:00 New York class is
-          09:00 the NEXT morning in Shanghai. So the last session of the
-          previous month can belong on the 1st for this reader, and the last of
-          this month can leave it entirely. Fetching the exact month would drop
-          the first of those and no one would notice from New York.
-        */
-        const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n))
-        const asDate = (s: string, shift: number) => {
-          const d = new Date(`${s}T12:00:00`)
-          d.setDate(d.getDate() + shift)
-          return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
-        }
-
-        let q = supabase
-          .from('class_occurrences')
-          .select('id, class_id, occurrence_date, status, series_id, start_time, end_time, timezone, classes:class_id(name, timezone)')
-          .gte('occurrence_date', asDate(from, -1))
-          .lte('occurrence_date', asDate(to, 1))
-          .order('start_time', { ascending: true })
-        if (classIds) q = q.in('class_id', classIds)
-        const { data: occ } = await q
-
-        for (const o of (occ || []) as any[]) {
-          // The clock the time was written on. Falls back to the class's zone
-          // for rows predating add-session-timezone.sql, then to the school's.
-          const sourceZone = o.timezone ?? o.classes?.timezone ?? SCHOOL_TIMEZONE
-          const local = convertOccurrence(
-            o.occurrence_date, o.start_time, sourceZone, viewerTimezone,
-          )
-          // A conversion that fails leaves the session where it was stored
-          // rather than dropping it — a class on a slightly wrong day beats a
-          // class the reader never learns about.
-          const onDate = local?.date ?? o.occurrence_date
-          if (onDate < from || onDate > to) continue
-
-          const localEnd = convertOccurrence(
-            o.occurrence_date, o.end_time, sourceZone, viewerTimezone,
-          )
-          touch(onDate).classes.push({
-            id: o.class_id,
-            name: o.classes?.name ?? '',
-            cancelled: o.status === 'cancelled',
-            occurrenceId: o.id,
-            seriesId: o.series_id ?? null,
-            startTime: local?.time ?? o.start_time,
-            endTime: localEnd?.time ?? o.end_time,
-          })
-        }
-      }
-
-      // ── Problems, students only ──────────────────────────
-      if (!isTeacher && assignedChallengeIds && assignedChallengeIds.length > 0) {
-        const { data: challenges } = await supabase
-          .from('daily_challenges')
-          .select('id, title, challenge_date, max_points')
-          .in('id', assignedChallengeIds)
-          .gte('challenge_date', from)
-          .lte('challenge_date', to)
-
-        const ids = (challenges || []).map((c: any) => c.id)
-        // challenge_id → points. A key with a null value is submitted-but-
-        // ungraded; an absent key is not submitted. The two are different
-        // states and collapsing them into a boolean would lose the one a
-        // student most wants to see.
-        const marks = new Map<string, number | null>()
-        if (ids.length > 0) {
-          const { data: subs } = await supabase
-            .from('challenge_submissions')
-            .select('challenge_id, points')
-            .eq('user_id', user.id)
-            .in('challenge_id', ids)
-          for (const s of (subs || []) as any[]) marks.set(s.challenge_id, s.points ?? null)
-        }
-        for (const c of (challenges || []) as any[]) {
-          touch(c.challenge_date).problems.push({
-            id: c.id,
-            title: c.title ?? '',
-            submitted: marks.has(c.id),
-            points: marks.get(c.id) ?? null,
-            maxPoints: c.max_points ?? null,
-          })
-        }
-      }
-
-      if (!cancelled) setCalendarDays(days)
-    })()
-
-    return () => { cancelled = true }
-    // viewerTimezone is a dependency, not a detail: it decides which day each
-    // session lands on, so the month has to be rebuilt when it resolves.
-  }, [user?.id, isTeacher, assignedChallengeIds, calendarMonth, monthNonce, viewerTimezone])
 
   /*
     Ask the room picture how wide it is relative to its height.
@@ -690,168 +337,14 @@ export default function DashboardPage() {
     return () => { cancelled = true }
   }, [petRoomBgUrl])
 
-  /*
-    The class list behind the calendar's dropdowns.
-
-    A teacher sees every class, matching /classes. A student sees the ones they
-    are enrolled in — they print problem sets too, and a dropdown offering
-    other people's classes would be both wrong and useless. The authoring
-    windows that also read this list are rendered for teachers only, so they
-    still receive what they always did.
-  */
-  useEffect(() => {
-    if (!user?.id) return
-    let cancelled = false
-    ;(async () => {
-      const found = await printableClasses(isTeacher, user.id)
-      if (!cancelled) setMyClasses(found)
-    })()
-    return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isTeacher, user?.id])
-
-  async function loadTodayChallenge(userId: string, teacherRole: boolean) {
-    try {
-      const today = schoolDateString()
-
-      if (teacherRole) {
-        const { data } = await supabase
-          .from('daily_challenges')
-          .select('id, title, challenge_date')
-          .eq('challenge_date', today)
-          .order('created_at', { ascending: false })
-        setTodayChallenges((data || []).map((c: any) => ({ ...c, submitted: false })))
-        return
-      }
-
-      // ── Student path ──
-      // Fetch class memberships, individual assignments, and teacher roles in parallel
-      const [
-        { data: classIds },
-        { data: individualAssignments },
-        teacherRoleResult,
-      ] = await Promise.all([
-        supabase.from('class_members').select('class_id').eq('user_id', userId),
-        supabase.from('challenge_student_assignments').select('challenge_id').eq('student_id', userId),
-        // Pre-fetch teacher role ids for comment badge calculation
-        Promise.resolve(supabase.from('roles').select('id').in('name', ['teacher', 'administrator'])).catch(() => ({ data: null })),
-      ])
-
-      let classAssignedIds: string[] = []
-      // Fetch class challenge assignments and user_roles lookup in parallel
-      const [classAssignmentsResult, teacherUserIdsResult] = await Promise.all([
-        classIds && classIds.length > 0
-          ? supabase.from('challenge_assignments').select('challenge_id').in('class_id', classIds.map((m: any) => m.class_id))
-          : Promise.resolve({ data: [] }),
-        // Resolve teacher user IDs from pre-fetched role IDs
-        (async () => {
-          try {
-            const teacherRoleIds = ((teacherRoleResult as any)?.data || []).map((r: any) => r.id)
-            if (teacherRoleIds.length === 0) return []
-            const { data: rows } = await supabase.from('user_roles').select('user_id').in('role_id', teacherRoleIds).is('class_id', null)
-            return [...new Set((rows || []).map((r: any) => r.user_id))]
-          } catch (_) { return [] }
-        })(),
-      ])
-      classAssignedIds = (classAssignmentsResult as any).data?.map((a: any) => a.challenge_id) || []
-      const teacherUserIds: string[] = teacherUserIdsResult as string[]
-
-      const individualIds = individualAssignments?.map((a: any) => a.challenge_id) || []
-      const allAssignedIds = [...new Set([...classAssignedIds, ...individualIds])]
-      // Published before the early return below, so a student with nothing
-      // assigned still resolves to "none" rather than leaving the calendar
-      // waiting on an answer that never comes.
-      setAssignedChallengeIds(allAssignedIds)
-      if (allAssignedIds.length === 0) return
-
-      // 1. Submissions + today's challenges in parallel (both depend only on allAssignedIds)
-      const [submissionsResult, todayChallengesResult] = await Promise.all([
-        supabase.from('challenge_submissions').select('id, challenge_id').in('challenge_id', allAssignedIds).eq('user_id', userId),
-        supabase.from('daily_challenges').select('id, title, challenge_date').in('id', allAssignedIds).eq('challenge_date', today).order('created_at', { ascending: false }),
-      ])
-      const submissions = submissionsResult.data
-      if (!submissions || submissions.length === 0) return
-
-      const submittedMap = new Map((submissions).map((s: any) => [s.challenge_id, s.id]))
-      const submissionIds = submissions.map((s: any) => s.id)
-      const latestTeacherCommentAt: Record<string, string> = {}
-      // Fetch teacher comments (today's challenges already fetched above in parallel with submissions)
-      if (teacherUserIds.length > 0 && submissionIds.length > 0) {
-        const { data: teacherComments } = await supabase.from('submission_comments').select('submission_id, created_at')
-          .in('submission_id', submissionIds).in('user_id', teacherUserIds)
-          .order('created_at', { ascending: false })
-        for (const c of teacherComments || []) {
-          if (!latestTeacherCommentAt[c.submission_id]) {
-            latestTeacherCommentAt[c.submission_id] = c.created_at
-          }
-        }
-      }
-
-      // 4. Use localStorage to check if student has seen the comment
-      //    Key: `comment_seen_${submissionId}` → ISO timestamp of last visit
-      function isCommentUnread(submissionId: string): boolean {
-        const commentAt = latestTeacherCommentAt[submissionId]
-        if (!commentAt) return false
-        try {
-          const seenAt = localStorage.getItem(`comment_seen_${submissionId}`)
-          if (!seenAt) return true
-          return new Date(commentAt) > new Date(seenAt)
-        } catch (_) { return true }
-      }
-
-      // 5. Use today's challenges from parallel fetch above
-      const todayChallengesData = (todayChallengesResult as any).data || []
-
-      // 6. Load past challenges that have an unread teacher comment
-      //    (submitted + has comment that was posted after student last viewed)
-      const submittedChallengeIds = submissions.map((s: any) => s.challenge_id)
-      const submissionsWithUnreadComment = submissions.filter(
-        (s: any) => isCommentUnread(s.id)
-      )
-      const pastChallengeIdsWithComment = submissionsWithUnreadComment
-        .map((s: any) => s.challenge_id)
-        .filter((id: string) => !(todayChallengesData || []).find((c: any) => c.id === id))
-
-      let pastChallenges: any[] = []
-      if (pastChallengeIdsWithComment.length > 0) {
-        const { data: pastData } = await supabase
-          .from('daily_challenges')
-          .select('id, title, challenge_date')
-          .in('id', pastChallengeIdsWithComment)
-          .order('challenge_date', { ascending: false })
-          .limit(10)
-        pastChallenges = pastData || []
-      }
-
-      const allChallenges = [
-        ...(todayChallengesData || []),
-        ...pastChallenges,
-      ]
-
-      setTodayChallenges(allChallenges.map((c: any) => {
-        const submissionId = submittedMap.get(c.id)
-        return {
-          ...c,
-          submitted: submittedMap.has(c.id),
-          submissionId,
-          hasNewTeacherComment: submissionId ? isCommentUnread(submissionId) : false,
-        }
-      }))
-    } catch (err) {
-      console.error('Failed to load today challenges:', err)
-    }
+  if (loadError) {
+    return <PageError onRetry={retryLoad} />
   }
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10 flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-4xl mb-4">📚</div>
-          <p className="text-gray-600">{t('status.loading')}</p>
-        </div>
-      </div>
-    )
+    return <PageSkeleton variant="dashboard" />
   }
+
 
   const firstName = profile?.nickname || profile?.first_name || 'there'
 
