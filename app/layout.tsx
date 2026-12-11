@@ -4,6 +4,7 @@ import DesktopPetWrapper from '@/components/desktop-pet/DesktopPetWrapper'
 import { LanguageProvider } from '@/lib/i18n/LanguageProvider'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { RegionWelcomeCard } from '@/components/ui/RegionWelcomeCard'
+import { StudentNav } from '@/components/StudentNav'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,6 +44,8 @@ export default function RootLayout({
               signed out or already answered. */}
           <RegionWelcomeCard />
           <DesktopPetWrapper />
+          {/* The same tabs on every student page; it decides where it hides. */}
+          <StudentNav />
         </LanguageProvider>
       </body>
     </html>

@@ -52,6 +52,13 @@ export const common = {
 
   // ── Navigation ───────────────────────────────────────────
   'nav.dashboard': { en: 'Dashboard', zh: '主页' },
+  // The student navigation bar (components/StudentNav.tsx): short words, one per tab.
+  'nav.home': { en: 'Home', zh: '主页' },
+  'nav.problems': { en: 'Problems', zh: '题目' },
+  'nav.ask': { en: 'Ask', zh: '提问' },
+  'nav.progress': { en: 'Progress', zh: '进度' },
+  'nav.me': { en: 'Me', zh: '我的' },
+  'nav.mainMenu': { en: 'Main menu', zh: '主菜单' },
   'nav.challenges': { en: 'Challenges', zh: '挑战题' },
   'nav.classes': { en: 'Classes', zh: '班级' },
   'nav.shop': { en: 'Shop', zh: '商店' },
