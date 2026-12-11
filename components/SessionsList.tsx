@@ -22,19 +22,27 @@ interface Occurrence {
 interface SessionsListProps {
   classId: string
   onSelectSession?: (sessionId: string) => void
+  /**
+   * Sessions the page already loaded with everything else (one request for the
+   * whole class page). Used for the first paint only; without them the list
+   * loads its own, as before.
+   */
+  initialOccurrences?: Occurrence[]
 }
 
-export default function SessionsList({ classId, onSelectSession }: SessionsListProps) {
+export default function SessionsList({ classId, onSelectSession, initialOccurrences }: SessionsListProps) {
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming')
   const [showAllPast, setShowAllPast] = useState(false)
   const PAST_PAGE_SIZE = 5
-  const [occurrences, setOccurrences] = useState<Occurrence[]>([])
-  const [loading, setLoading] = useState(true)
+  const [occurrences, setOccurrences] = useState<Occurrence[]>(initialOccurrences ?? [])
+  const [loading, setLoading] = useState(!initialOccurrences)
   const [error, setError] = useState<string | null>(null)
   const supabase = createClient()
 
   useEffect(() => {
+    if (initialOccurrences) return
     loadOccurrences()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classId])
 
   async function loadOccurrences() {
