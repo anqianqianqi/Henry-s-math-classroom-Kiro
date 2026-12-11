@@ -19,7 +19,10 @@ import { UserNameWithBadges } from '@/components/UserNameWithBadges'
 import { ChallengeLoader, useLoaderVisible } from '@/components/challenge-room/ChallengeLoader'
 import { bookModelUrl } from '@/lib/challengeRoom/model'
 import { challengeAssetTasks, preloadAll, usesRoom } from '@/lib/challengeRoom/preload'
-import { RADIO_MODEL_URL, radioPaletteUrl } from '@/lib/challengeRoom/radio'
+import { RADIO_MODEL_URL } from '@/lib/challengeRoom/radio'
+import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
+import type { ChallengePageData } from '@/lib/challenges/challengePageServer'
+import { PageError } from '@/components/ui/PageStatus'
 
 interface Challenge {
   id: string
@@ -229,6 +232,9 @@ export default function ChallengePage() {
   // Poll for new comments every 5 seconds
   useEffect(() => {
     const interval = setInterval(async () => {
+      // Not while the tab is in the background: every poll is a round trip,
+      // and nobody is reading. The next one after they return catches up.
+      if (typeof document !== 'undefined' && document.hidden) return
       const allIds = [
         ...(userSubmission ? [userSubmission.id] : []),
         ...otherSubmissions.map(s => s.id)
@@ -244,6 +250,7 @@ export default function ChallengePage() {
   useEffect(() => {
     if (isTeacher) return
     const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.hidden) return
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
       // Poll by bank_item_id when available (survives challenge republishing)
@@ -363,327 +370,66 @@ export default function ChallengePage() {
     setShowStudentList(true)
   }
 
+  /*
+    ── Loading ─────────────────────────────────────────────────
+    One request to /api/page-data/challenge/[id]. The server runs the queries
+    this page used to send from the browser in four to seven rounds, next to
+    the database (lib/challenges/challengePageServer.ts), with the reader's own
+    client so what they may see is unchanged. A failure is retried once, then
+    shows the error screen with Try again.
+  */
+  const [loadError, setLoadError] = useState(false)
+
   async function loadChallenge() {
-    const { data: { user } } = await supabase.auth.getUser()
-    
-    if (!user) {
-      router.push('/login')
+    setLoadError(false)
+    let data: ChallengePageData
+    try {
+      data = await fetchPageData<ChallengePageData>(`/api/page-data/challenge/${params.id}`)
+    } catch (err) {
+      if (isUnauthorized(err)) { router.push('/login'); return }
+      console.error('Failed to load challenge:', err)
+      setLoadError(true)
       return
     }
 
-    setUserId(user.id)
-
-    // ── Round 1: fire all independent queries in parallel ─────────────────
-    const [
-      dailyChallengeResult,
-      defaultSkinsResult,
-      userPrefResult,
-      userRolesResult,
-    ] = await Promise.all([
-      supabase.from('daily_challenges').select('*').eq('id', params.id).single(),
-      Promise.resolve(supabase.from('book_skins').select('skin_type, image_url, cover_layout, is_animated, has_overlays, id').eq('is_default', true).eq('is_active', true)).catch(() => ({ data: null })),
-      // challenge_room_id / texture_package_id drive the 3D path. Joined here so
-      // the room costs no extra round trip; both are null for existing rows.
-      Promise.resolve(supabase.from('user_book_skin_preferences').select('cover_skin_id, page_skin_id, challenge_room_id, texture_package_id, challenge_room_opt_out').eq('user_id', user.id).maybeSingle()).catch(() => ({ data: null })),
-      supabase.from('user_roles').select('role_id').eq('user_id', user.id).is('class_id', null),
-    ])
-
-    // Resolve challenge (fallback to bank if not in daily_challenges)
-    let challengeData: any = dailyChallengeResult.data
-    if (!challengeData) {
-      const { data: bankData } = await supabase.from('challenge_bank').select('*').eq('id', params.id).single()
-      if (bankData) challengeData = { ...bankData, challenge_date: null, is_bank_item: true }
-    }
-    setChallenge(challengeData)
-
-    // Resolve role
-    let teacherRole = false
-    let adminRole = false
-    const userRoles = userRolesResult.data
-    if (userRoles && userRoles.length > 0) {
-      const { data: roleData } = await supabase
-        .from('roles').select('name').in('id', userRoles.map((r: any) => r.role_id))
-      teacherRole = roleData?.some((r: any) => r.name === 'teacher' || r.name === 'administrator') || false
-      adminRole   = roleData?.some((r: any) => r.name === 'administrator') || false
-      setIsTeacher(teacherRole)
-      setIsAdmin(adminRole)
-    }
+    setUserId(data.userId)
+    setChallenge(data.challenge as any)
+    setIsTeacher(data.isTeacher)
+    setIsAdmin(data.isAdmin)
 
     // Block students from viewing future challenges
-    if (!teacherRole && challengeData && challengeData.challenge_date) {
-      const today = schoolDateString()
-      if (challengeData.challenge_date > today) {
-        router.push('/challenges')
-        return
-      }
+    if (data.notYetOpen) {
+      router.push('/challenges')
+      return
     }
 
-    // Resolve default book skin
-    const skinData = (defaultSkinsResult as any).data as any[] | null
-    const defCover = skinData?.find((s: any) => s.skin_type === 'cover')
-    const defPage  = skinData?.find((s: any) => s.skin_type === 'page')
-    let resolvedCoverUrl: string | undefined = defCover?.image_url
-    let resolvedPageUrl: string | undefined  = defPage?.image_url
-    if (defCover?.cover_layout) setDefaultCoverLayout(defCover.cover_layout)
-
-    const userPrefData = (userPrefResult as any).data
-
-    // ── 3D challenge room ─────────────────────────────────────────────────
-    // Fire-and-forget: if anything here fails or is unset, challengeScene stays
-    // null and the page renders the existing 2D book.
-    //
-    // Gated on the challenge carrying a .henryproblem snapshot. The room's
-    // pages present title / score / tags / graph / bilingual wording as
-    // structured fields laid straight onto the paper; a challenge without that
-    // snapshot has only free-form description and image_url, which has no
-    // page-native layout — so those keep the 2D book.
-    const hasHenryProblem = !!readStoredHenryProblem((challengeData as any)?.henryproblem)
-    setRoomOptOut(!!userPrefData?.challenge_room_opt_out)
-
-    // challenge_room_opt_out is the student saying "no room", which is not the
-    // same as having chosen nothing — that falls through to the default below.
-    /*
-      Awaited with Round 2 below, NOT fired and forgotten.
-
-      Detached, this resolved after setLoading(false), so the page rendered the
-      2D MagicBookReveal and then swapped the entire book to Book3DReveal when
-      the room landed — the most jarring moment in opening a challenge. Folding
-      it into the existing Promise.all costs no latency: it already ran its own
-      two queries in parallel, and now runs alongside six more.
-    */
-    const scenePromise: Promise<ChallengeScene | null> =
-      hasHenryProblem && !userPrefData?.challenge_room_opt_out
-      ? (async () => {
-        try {
-          // Selection wins; otherwise fall back to whatever an admin marked
-          // default. A default room is how the 3D path gets switched on for
-          // students who have never opened the decorations page.
-          const roomQuery = userPrefData?.challenge_room_id
-            ? supabase
-                .from('challenge_rooms')
-                .select('room_url, placement, animation, radio_placement, light_position')
-                .eq('id', userPrefData.challenge_room_id)
-                .maybeSingle()
-            : supabase
-                .from('challenge_rooms')
-                .select('room_url, placement, animation, radio_placement')
-                .eq('is_default', true)
-                .eq('is_active', true)
-                .maybeSingle()
-
-          const packageQuery = userPrefData?.texture_package_id
-            ? supabase
-                .from('book_texture_packages')
-                .select('cover_url, inner_url')
-                .eq('id', userPrefData.texture_package_id)
-                .maybeSingle()
-            : supabase
-                .from('book_texture_packages')
-                .select('cover_url, inner_url')
-                .eq('is_default', true)
-                .eq('is_active', true)
-                .maybeSingle()
-
-          const [roomResult, packageResult] = await Promise.all([roomQuery, packageQuery])
-
-          const room = (roomResult as any).data
-          if (!room?.room_url || !room.placement || !room.animation) return null
-          const pkg = (packageResult as any).data
-
-          return {
-            roomUrl: room.room_url,
-            placement: room.placement,
-            animation: room.animation,
-            coverUrl: pkg?.cover_url ?? null,
-            innerUrl: pkg?.inner_url ?? null,
-            // No placement means this room has no radio, and nothing about it
-            // is fetched or rendered.
-            radioPlacement: room.radio_placement ?? null,
-            lightPosition: room.light_position ?? null,
-            radioTextureUrl: room.radio_placement
-              ? radioPaletteUrl(userPrefData?.radio_palette)
-              : null,
-          }
-        } catch (err) {
-          // Unchanged contract: any failure here means no room, and the page
-          // renders the 2D book rather than nothing.
-          console.error('[challenge] challenge room load failed:', err)
-          return null
-        }
-      })()
-      : Promise.resolve(null)
-
-    // bankItemId needed for submission lookup
-    const bankItemId: string | null = challengeData?.is_bank_item
-      ? (params.id as string)
-      : (challengeData?.source_bank_id ?? null)
-
-    // ── Round 2: fire all secondary queries in parallel ───────────────────
-    // (skin frames/overlays, user pref skin details, tags, user's submission)
-    const defCoverSkinId: string | null = defCover?.id ?? null
-    const userCoverSkinId: string | null = userPrefData?.cover_skin_id ?? null
-    const userPageSkinId: string | null  = userPrefData?.page_skin_id ?? null
-
-    const [
-      defFramesResult,
-      defOverlaysResult,
-      userCoverSkinResult,
-      userPageSkinResult,
-      tagsResult,
-      userSubmissionResult,
-      sceneResult,
-    ] = await Promise.all([
-      // Default cover frames (only if animated)
-      defCover?.is_animated && defCoverSkinId
-        ? supabase.from('book_skin_frames').select('image_url').eq('skin_id', defCoverSkinId).order('sort_order', { ascending: true })
-        : Promise.resolve({ data: null }),
-      // Default cover overlays
-      defCover?.has_overlays && defCoverSkinId
-        ? supabase.from('book_skin_overlays').select('*').eq('skin_id', defCoverSkinId).order('sort_order', { ascending: true })
-        : Promise.resolve({ data: null }),
-      // User's personal cover skin detail
-      userCoverSkinId
-        ? supabase.from('book_skins').select('image_url, has_overlays').eq('id', userCoverSkinId).eq('is_active', true).maybeSingle()
-        : Promise.resolve({ data: null }),
-      // User's personal page skin detail
-      userPageSkinId
-        ? supabase.from('book_skins').select('image_url').eq('id', userPageSkinId).eq('is_active', true).maybeSingle()
-        : Promise.resolve({ data: null }),
-      // Tags
-      challengeData?.tag_ids?.length > 0
-        ? supabase.from('challenge_tags').select('id, challenge_tag_names(language, name)').in('id', challengeData.tag_ids)
-        : Promise.resolve({ data: null }),
-      // User's own submission
-      bankItemId
-        ? supabase.from('challenge_submissions').select('*, profiles!inner(full_name, nickname)').eq('bank_item_id', bankItemId).eq('user_id', user.id).maybeSingle()
-        : supabase.from('challenge_submissions').select('*, profiles!inner(full_name, nickname)').eq('challenge_id', params.id).eq('user_id', user.id).maybeSingle(),
-      scenePromise,
-    ])
-
+    setRoomOptOut(data.roomOptOut)
     // Set before setLoading(false), so the first render already knows which
     // book it is drawing.
-    if (sceneResult) setChallengeScene(sceneResult)
+    if (data.scene) setChallengeScene(data.scene as ChallengeScene)
+    if (data.book.coverLayout) setDefaultCoverLayout(data.book.coverLayout)
+    if (data.book.frameUrls) setDefaultCoverFrameUrls(data.book.frameUrls)
+    setDefaultCoverOverlays(data.book.overlays)
+    if (data.book.coverUrl) setDefaultCoverUrl(data.book.coverUrl)
+    if (data.book.pageUrl) setDefaultPageUrl(data.book.pageUrl)
+    setTagNames(data.tagNames)
 
-    // Apply default cover frames
-    const defFrames = (defFramesResult as any).data
-    if (defFrames && defFrames.length >= 2) setDefaultCoverFrameUrls(defFrames.map((f: any) => f.image_url))
-
-    // Apply default cover overlays (may be overridden by user pref below)
-    const defOverlays = (defOverlaysResult as any).data
-    if (defOverlays && defOverlays.length > 0) setDefaultCoverOverlays(defOverlays)
-
-    // Apply user's personal skin (overrides defaults)
-    const userCoverSkin = (userCoverSkinResult as any).data
-    if (userCoverSkin) {
-      resolvedCoverUrl = userCoverSkin.image_url
-      if (!userCoverSkin.has_overlays) {
-        setDefaultCoverOverlays([])
-      }
+    const own = data.userSubmission as Submission | null
+    if (own) {
+      setUserSubmission(own)
+      setSolution(own.content)
+      try { localStorage.setItem(`comment_seen_${own.id}`, new Date().toISOString()) } catch (_) {}
     }
-    const userPageSkin = (userPageSkinResult as any).data
-    if (userPageSkin) resolvedPageUrl = userPageSkin.image_url
+    if (data.otherSubmissions) setOtherSubmissions(data.otherSubmissions as Submission[])
+    if (data.assignedClassIds.length > 0) setAssignedClassIds(data.assignedClassIds)
+    setTotalStudents(data.totalStudents)
+    setTotalSubmissionCount(data.totalSubmissionCount)
 
-    // If user has a cover skin with overlays, fetch them (couldn't batch above without knowing has_overlays)
-    if (userCoverSkin?.has_overlays && userCoverSkinId) {
-      const { data: userOverlays } = await supabase
-        .from('book_skin_overlays').select('*').eq('skin_id', userCoverSkinId).order('sort_order', { ascending: true })
-      if (userOverlays && userOverlays.length > 0) setDefaultCoverOverlays(userOverlays)
+    const bySubmission: { [key: string]: Comment[] } = {}
+    for (const c of data.comments as Comment[]) {
+      (bySubmission[c.submission_id] ||= []).push(c)
     }
-
-    if (resolvedCoverUrl) setDefaultCoverUrl(resolvedCoverUrl)
-    if (resolvedPageUrl)  setDefaultPageUrl(resolvedPageUrl)
-
-    // Apply tags
-    const tagsData = (tagsResult as any).data
-    if (tagsData) {
-      const namesMap: Record<string, Record<string, string>> = {}
-      tagsData.forEach((t: any) => {
-        const langMap: Record<string, string> = {}
-        t.challenge_tag_names?.forEach((n: any) => { langMap[n.language] = n.name })
-        namesMap[t.id] = langMap
-      })
-      setTagNames(namesMap)
-    }
-
-    // Handle user's submission
-    let submissionData: any = (userSubmissionResult as any).data
-
-    // Fallback for bank submissions: old row created before bank_item_id migration
-    if (!submissionData && bankItemId) {
-      const { data: fallback } = await supabase
-        .from('challenge_submissions').select('*, profiles!inner(full_name, nickname)')
-        .eq('challenge_id', params.id).eq('user_id', user.id).maybeSingle()
-      if (fallback) {
-        submissionData = fallback
-        void supabase.from('challenge_submissions').update({ bank_item_id: bankItemId }).eq('id', fallback.id)
-      }
-    }
-
-    if (submissionData) {
-      setUserSubmission(submissionData)
-      setSolution(submissionData.content)
-      try { localStorage.setItem(`comment_seen_${submissionData.id}`, new Date().toISOString()) } catch (_) {}
-    }
-
-    // ── Round 3: teacher-only and submission-dependent queries ────────────
-    if (teacherRole || challengeData?.is_bank_item) {
-      // Parallelize: all submissions + class assignment info for student count
-      const [, assignmentsResult] = await Promise.all([
-        loadOtherSubmissions(user.id, true, bankItemId),
-        supabase.from('challenge_assignments').select('class_id').eq('challenge_id', params.id),
-      ])
-
-      const assignments = (assignmentsResult as any).data
-      if (assignments && assignments.length > 0) {
-        const classIds = assignments.map((a: any) => a.class_id)
-        // Store assigned class IDs for the "Ask About This Challenge" button (Req 1.2, 1.3)
-        setAssignedClassIds(classIds)
-        const [{ data: memberData }, { data: individualAssignments }] = await Promise.all([
-          supabase.from('class_members').select('user_id').in('class_id', classIds),
-          supabase.from('challenge_student_assignments').select('student_id').eq('challenge_id', params.id),
-        ])
-        const uniqueStudents = new Set(memberData?.map((m: any) => m.user_id) || [])
-        individualAssignments?.forEach((a: any) => uniqueStudents.add(a.student_id))
-        setTotalStudents(uniqueStudents.size)
-      } else {
-        const { data: individualAssignments } = await supabase
-          .from('challenge_student_assignments').select('student_id').eq('challenge_id', params.id)
-        if (individualAssignments && individualAssignments.length > 0) setTotalStudents(individualAssignments.length)
-      }
-    } else if (submissionData) {
-      await loadOtherSubmissions(user.id, false, bankItemId)
-      // Fetch assigned class IDs for the "Ask About This Challenge" button (students)
-      const { data: studentAssignments } = await supabase
-        .from('challenge_assignments')
-        .select('class_id')
-        .eq('challenge_id', params.id)
-      if (studentAssignments && studentAssignments.length > 0) {
-        setAssignedClassIds(studentAssignments.map((a: any) => a.class_id))
-      }
-    } else {
-      // No submission yet — still fetch assigned classes for the Ask button
-      const { data: studentAssignments } = await supabase
-        .from('challenge_assignments')
-        .select('class_id')
-        .eq('challenge_id', params.id)
-      if (studentAssignments && studentAssignments.length > 0) {
-        setAssignedClassIds(studentAssignments.map((a: any) => a.class_id))
-      }
-    }
-
-    // Load comments + submission count in parallel
-    const countQuery = bankItemId
-      ? supabase.from('challenge_submissions').select('*', { count: 'exact', head: true }).eq('bank_item_id', bankItemId)
-      : supabase.from('challenge_submissions').select('*', { count: 'exact', head: true }).eq('challenge_id', params.id)
-
-    const submissionIdsForComments = [
-      ...(submissionData ? [submissionData.id] : []),
-    ]
-    const [{ count: totalCount }] = await Promise.all([
-      countQuery,
-      submissionIdsForComments.length > 0 ? loadCommentsForSubmissions(submissionIdsForComments) : Promise.resolve(),
-    ])
-    setTotalSubmissionCount(totalCount || 0)
+    setComments(prev => ({ ...prev, ...bySubmission }))
 
     setLoading(false)
 
@@ -1464,6 +1210,10 @@ export default function ChallengePage() {
   // Data still in flight. Same loader as the asset phase, at zero — so opening
   // a challenge is one continuous screen rather than a spinner that hands over
   // to a different spinner.
+  if (loadError) {
+    return <PageError onRetry={() => { void loadChallenge() }} />
+  }
+
   if (loading) {
     return <ChallengeLoader progress={0} />
   }
