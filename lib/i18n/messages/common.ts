@@ -38,6 +38,18 @@ export const common = {
   'status.required': { en: 'Required', zh: '必填' },
   'status.optional': { en: 'Optional', zh: '可选' },
 
+  // ── Page could not load (components/ui/PageStatus.tsx) ───
+  'status.pageErrorTitle': { en: 'This page didn’t load', zh: '页面没有加载出来' },
+  'status.pageErrorBody': {
+    en: 'The connection may have dropped for a moment. Your work is safe. Please try again.',
+    zh: '可能是网络暂时断开了。你的作业没有丢失，请再试一次。',
+  },
+  'status.pageErrorOffline': {
+    en: 'You seem to be offline. Check your internet connection, then try again.',
+    zh: '你好像没有连上网络。请检查网络后再试一次。',
+  },
+  'status.backToDashboard': { en: 'Back to home', zh: '回到主页' },
+
   // ── Navigation ───────────────────────────────────────────
   'nav.dashboard': { en: 'Dashboard', zh: '主页' },
   'nav.challenges': { en: 'Challenges', zh: '挑战题' },
