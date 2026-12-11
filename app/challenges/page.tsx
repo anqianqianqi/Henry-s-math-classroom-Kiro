@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { schoolDateString, schoolDateOffset } from '@/lib/utils/timezone'
 import { HenryProblemSheet } from '@/components/HenryProblemSheet'
 import { readStoredHenryProblem } from '@/lib/henryproblem'
+import { bankUsedForClass, loadBankSnapshot, publishBankProblem } from '@/lib/challenges/publish'
 
 /** A challenge-bank item as shown in the assign-from-bank modal. */
 interface BankChallenge {
@@ -606,15 +607,19 @@ export default function ChallengesPage() {
     setPendingChallenge(null)
     setBankLoading(true)
 
-    const [{ data: challenges }, { data: tagsData }] = await Promise.all([
+    // The list leaves out each problem's full snapshot; the preview loads it
+    // for the one problem clicked (selectBankChallenge below).
+    const [{ data: challenges }, { data: tagsData }, usedIds] = await Promise.all([
       supabase
         .from('challenge_bank')
-        .select('id, title, description, tag_ids, image_url, max_points, henryproblem')
+        .select('id, title, description, tag_ids, image_url, max_points')
         .order('created_at', { ascending: false }),
       supabase
         .from('challenge_tags')
         .select('id, challenge_tag_names(language, name)')
         .order('created_at'),
+      // Bank items this class already worked on (a published copy with ≥ 2 hand-ins).
+      bankUsedForClass(supabase, classId),
     ])
     setBankChallenges(
       (challenges || []).map((c: any) => ({ ...c, tag_ids: c.tag_ids || [] }))
@@ -631,46 +636,6 @@ export default function ChallengesPage() {
     }
     setBankTagMap(tagMap)
 
-    // Find bank items published to this class with ≥2 submissions
-    // Step 1: daily_challenges assigned to this class that have a source_bank_id
-    const { data: assignedChallenges } = await supabase
-      .from('challenge_assignments')
-      .select('challenge_id')
-      .eq('class_id', classId)
-
-    const assignedIds = (assignedChallenges || []).map((a: any) => a.challenge_id)
-
-    const usedIds = new Set<string>()
-    if (assignedIds.length > 0) {
-      // Step 2: get source_bank_id for those challenges
-      const { data: dcRows } = await supabase
-        .from('daily_challenges')
-        .select('id, source_bank_id')
-        .in('id', assignedIds)
-        .not('source_bank_id', 'is', null)
-
-      if (dcRows && dcRows.length > 0) {
-        // Step 3: count submissions for each
-        const dcIds = dcRows.map((r: any) => r.id)
-        const { data: subCounts } = await supabase
-          .from('challenge_submissions')
-          .select('challenge_id')
-          .in('challenge_id', dcIds)
-
-        // Count per challenge
-        const countMap: Record<string, number> = {}
-        for (const s of subCounts || []) {
-          countMap[s.challenge_id] = (countMap[s.challenge_id] || 0) + 1
-        }
-
-        // Mark bank IDs whose published instance has ≥2 submissions
-        for (const row of dcRows) {
-          if ((countMap[row.id] || 0) >= 2 && row.source_bank_id) {
-            usedIds.add(row.source_bank_id)
-          }
-        }
-      }
-    }
     setUsedBankIds(usedIds)
     setBankLoading(false)
   }
@@ -704,112 +669,27 @@ export default function ChallengesPage() {
     await loadChallenges()
   }
 
+  /** Show a bank problem in the preview, loading its snapshot on demand. */
+  async function selectBankChallenge(bankChallenge: BankChallenge) {
+    setPendingChallenge(bankChallenge)
+    if (bankChallenge.henryproblem !== undefined) return
+    const henryproblem = await loadBankSnapshot(supabase, bankChallenge.id)
+    setPendingChallenge(prev => (prev && prev.id === bankChallenge.id ? { ...prev, henryproblem } : prev))
+  }
+
   async function handleAssignFromBank(bankChallenge: BankChallenge) {
     if (!pickTarget) return
     setAssigning(true)
     try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-
-      // ── Find previous instances of this bank item assigned to this class ──
-      // 1. All daily_challenges with same source_bank_id assigned to this class
-      const { data: prevAssignments } = await supabase
-        .from('challenge_assignments')
-        .select('challenge_id')
-        .eq('class_id', pickTarget.classId)
-
-      const prevChallengeIds = (prevAssignments || []).map((a: any) => a.challenge_id)
-
-      let oldChallengeIds: string[] = []
-      if (prevChallengeIds.length > 0) {
-        const { data: oldDcs } = await supabase
-          .from('daily_challenges')
-          .select('id')
-          .in('id', prevChallengeIds)
-          .eq('source_bank_id', bankChallenge.id)
-        oldChallengeIds = (oldDcs || []).map((r: any) => r.id)
-      }
-
-      // Create new daily_challenge instance
-      const { data: newChallenge, error: insertErr } = await supabase
-        .from('daily_challenges')
-        .insert({
-          title: bankChallenge.title,
-          description: bankChallenge.description,
-          challenge_date: pickTarget.date,
-          created_by: user.id,
-          source_bank_id: bankChallenge.id,
-          tag_ids: bankChallenge.tag_ids || [],
-          image_url: bankChallenge.image_url || null,
-          max_points: bankChallenge.max_points ?? 100,
-          henryproblem: bankChallenge.henryproblem ?? null,
-        })
-        .select('id')
-        .single()
-
-      if (insertErr || !newChallenge) throw insertErr || new Error('Insert failed')
-
-      // Assign new challenge to the class
-      const { error: assignErr } = await supabase.from('challenge_assignments').insert({
-        challenge_id: newChallenge.id,
-        class_id: pickTarget.classId,
-        assigned_by: user.id,
+      // One step: create the copy, give it to the class, and retire older
+      // copies of the same problem for this class. All or nothing.
+      const newId = await publishBankProblem(supabase, {
+        bankId: bankChallenge.id,
+        date: pickTarget.date,
+        classIds: [pickTarget.classId],
+        replacePrevious: true,
       })
-      // Without this the problem showed in the grid until the next reload and
-      // then disappeared, because it was never actually given to the class.
-      if (assignErr) throw assignErr
-
-      // ── Remove old assignments for this bank item from this class ──
-      // Submissions are now tied to bank_item_id, so they survive automatically.
-      // Soft-hide the old daily_challenge shells so they don't appear as duplicates
-      // in the teacher's list, but they remain in the DB for student date history.
-      if (oldChallengeIds.length > 0) {
-        for (const oldId of oldChallengeIds) {
-          // Remove the class assignment
-          await supabase
-            .from('challenge_assignments')
-            .delete()
-            .eq('challenge_id', oldId)
-            .eq('class_id', pickTarget.classId)
-
-          // Check if this old shell is still assigned to any other class.
-          // If not, soft-hide it so it doesn't clutter the teacher's list.
-          const { count: remainingAssignments } = await supabase
-            .from('challenge_assignments')
-            .select('challenge_id', { count: 'exact', head: true })
-            .eq('challenge_id', oldId)
-
-          if ((remainingAssignments ?? 0) === 0) {
-            await supabase
-              .from('daily_challenges')
-              .update({ is_hidden: true })
-              .eq('id', oldId)
-          }
-        }
-      }
-
-      // ── Backfill bank_item_id on orphaned submissions ──
-      // Submissions created before the bank_item_id migration may have bank_item_id = NULL.
-      // When republishing the same bank item, patch those old submissions now so that
-      // the challenge detail page can surface them via bank_item_id lookup.
-      // We target submissions whose challenge_id is one of the old instances OR whose
-      // challenge_id is now NULL (deleted challenge) but user is in this class.
-      try {
-        // Patch submissions linked to old daily_challenge instances of this bank item
-        if (oldChallengeIds.length > 0) {
-          await supabase
-            .from('challenge_submissions')
-            .update({ bank_item_id: bankChallenge.id })
-            .in('challenge_id', oldChallengeIds)
-            .is('bank_item_id', null)
-        }
-
-        // Also patch orphaned submissions (challenge_id IS NULL) whose user was in this class
-        // at the time — we can't know for certain which bank item they belong to, so we skip
-        // those (the manual SQL fix is the only safe option for them).
-      } catch (_) {
-        // Non-critical: best-effort backfill
-      }
+      const newChallenge = { id: newId }
 
       // Update the local grid immediately — append to the array for this date
       setWeekGrid(prev => {
@@ -1818,7 +1698,7 @@ export default function ChallengesPage() {
                         )}
                       </div>
                       <button
-                        onClick={() => setPendingChallenge(c)}
+                        onClick={() => selectBankChallenge(c)}
                         className="shrink-0 px-3 py-1.5 bg-primary-600 text-white text-xs font-semibold rounded-lg hover:bg-primary-700 transition-colors"
                       >
                         {assigning ? '…' : 'Select →'}

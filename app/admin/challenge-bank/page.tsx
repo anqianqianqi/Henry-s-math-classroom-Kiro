@@ -13,6 +13,7 @@ import { schoolDateString } from '@/lib/utils/timezone'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { HenryProblemSheet } from '@/components/HenryProblemSheet'
 import { readStoredHenryProblem } from '@/lib/henryproblem'
+import { loadBankSnapshot, publishBankProblem } from '@/lib/challenges/publish'
 
 type Tab = 'challenges' | 'templates'
 
@@ -133,7 +134,7 @@ export default function ChallengeBankPage() {
       { data: templateData },
     ] = await Promise.all([
       supabase.from('challenge_bank')
-        .select('id, title, description, tag_ids, max_points, image_url, henryproblem, created_at')
+        .select('id, title, description, tag_ids, max_points, image_url, created_at')
         .order('created_at', { ascending: false }),
       supabase.from('challenge_tags')
         .select('id, challenge_tag_names(language, name)')
@@ -271,6 +272,14 @@ export default function ChallengeBankPage() {
     }
   }
 
+  /** Open the preview, loading the problem's full snapshot only now. */
+  async function openPreview(challenge: PoolChallenge) {
+    setPreviewChallenge(challenge)
+    if (challenge.henryproblem !== undefined) return
+    const henryproblem = await loadBankSnapshot(supabase, challenge.id)
+    setPreviewChallenge(prev => (prev && prev.id === challenge.id ? { ...prev, henryproblem } : prev))
+  }
+
   async function handlePublish() {
     if (!publishModal) return
     if (!publishModal.date) {
@@ -280,59 +289,15 @@ export default function ChallengeBankPage() {
 
     setPublishing(true)
     try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-
+      // One step, all or nothing: the dated copy plus every class and student
+      // assignment. The bank item itself stays as it is.
+      await publishBankProblem(supabase, {
+        bankId: publishModal.challenge.id,
+        date: publishModal.date,
+        classIds: publishModal.classIds,
+        studentIds: publishModal.studentIds,
+      })
       const source = publishModal.challenge
-
-      // Create a NEW challenge instance from the bank item (leave original intact)
-      const { data: newChallenge, error: insertError } = await supabase
-        .from('daily_challenges')
-        .insert({
-          title: source.title,
-          description: source.description,
-          challenge_date: publishModal.date,
-          tag_ids: source.tag_ids || [],
-          max_points: source.max_points || 100,
-          image_url: source.image_url || null,
-          henryproblem: (source as any).henryproblem ?? null,
-          created_by: user.id,
-          source_bank_id: source.id,
-        })
-        .select()
-        .single()
-
-      if (insertError || !newChallenge) throw insertError || new Error('Failed to create challenge instance')
-
-      // Assign to selected classes
-      if (publishModal.classIds.length > 0) {
-        const assignments = publishModal.classIds.map(classId => ({
-          challenge_id: newChallenge.id,
-          class_id: classId,
-          assigned_by: user.id,
-        }))
-
-        const { error: assignError } = await supabase
-          .from('challenge_assignments')
-          .insert(assignments)
-
-        if (assignError) throw assignError
-      }
-
-      // Assign to individual students
-      if (publishModal.studentIds.length > 0) {
-        const studentAssignments = publishModal.studentIds.map(studentId => ({
-          challenge_id: newChallenge.id,
-          student_id: studentId,
-          assigned_by: user.id,
-        }))
-
-        const { error: studentAssignError } = await supabase
-          .from('challenge_student_assignments')
-          .insert(studentAssignments)
-
-        if (studentAssignError) throw studentAssignError
-      }
 
       // Bank item stays — just close the modal
       showNotification(`Published "${source.title}" for ${publishModal.date}`, 'success')
@@ -628,7 +593,7 @@ export default function ChallengeBankPage() {
                           <Button size="sm" onClick={() => openPublish(challenge)}>
                             📅 Publish
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setPreviewChallenge(challenge)}>
+                          <Button size="sm" variant="ghost" onClick={() => openPreview(challenge)}>
                             👁 Preview
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => openSubmissions(challenge.id, challenge.title)}>
