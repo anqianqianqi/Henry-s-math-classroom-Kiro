@@ -591,6 +591,7 @@ export const admin = {
   'adminHome.linkClasses': { en: 'Classes', zh: '班级' },
   'adminHome.linkSchedules': { en: 'Auto-assign schedules', zh: '自动布置计划' },
   'adminHome.linkStudents': { en: 'Students and roles', zh: '学生与角色' },
+  'adminHome.linkProgress': { en: 'Class progress', zh: '班级进度' },
   'adminHome.linkJoinRequests': { en: 'Join requests', zh: '入班申请' },
   'adminHome.linkShop': { en: 'Shop items and orders', zh: '商品与订单' },
   'adminHome.linkBookSkins': { en: 'Book skins', zh: '书本皮肤' },

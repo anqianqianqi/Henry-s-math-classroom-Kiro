@@ -110,7 +110,7 @@ export async function loadRoles(db: Db, userId: string): Promise<{ isTeacher: bo
 // Assigned challenges (class + individual), shared by stats, today and month
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function loadAssignedChallengeIds(db: Db, classIds: string[], userId: string) {
+export async function loadAssignedChallengeIds(db: Db, classIds: string[], userId: string) {
   const [classAssignments, individual] = await Promise.all([
     classIds.length > 0
       ? db.from('challenge_assignments').select('challenge_id').in('class_id', classIds)
