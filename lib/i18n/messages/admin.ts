@@ -563,8 +563,6 @@ export const admin = {
   // ── Admin home (/admin) ──────────────────────────────────
   'adminHome.title': { en: 'Admin home', zh: '管理首页' },
   'adminHome.subtitle': { en: 'What needs you today, and every teacher tool in one place.', zh: '今天需要你处理的事，以及所有老师工具。' },
-  'adminHome.open': { en: 'Admin home', zh: '管理首页' },
-  'adminHome.openHint': { en: 'See what needs you today', zh: '查看今天待办' },
   'adminHome.today': { en: 'Today', zh: '今日待办' },
   'adminHome.allClear': { en: 'Nothing is waiting for you.', zh: '目前没有待处理的事项。' },
   'adminHome.loadFailed': { en: 'Could not load this count.', zh: '无法加载此项。' },
