@@ -93,10 +93,19 @@ export default function AdminHomePage() {
     setHandIns,
   ), [supabase, loadCount])
 
+  /*
+    Counted on the server: redemptions are readable only by their buyer, and
+    "waiting" (physical, not refunded, not handed out) is the store's own rule.
+  */
   const loadOrders = useCallback(() => loadCount(
-    supabase.from('physical_redemption_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    fetch('/api/admin/orders-waiting', { cache: 'no-store' }).then(async res => {
+      const body = await res.json().catch(() => ({}))
+      return res.ok && typeof body.count === 'number'
+        ? { count: body.count as number, error: null }
+        : { count: null, error: body.error ?? res.status }
+    }),
     setOrders,
-  ), [supabase, loadCount])
+  ), [loadCount])
 
   const loadJoinRequests = useCallback(() => loadCount(
     supabase.from('class_join_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
