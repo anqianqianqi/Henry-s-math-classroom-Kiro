@@ -22,6 +22,27 @@ export const shop = {
   'shop.owned': { en: 'Owned', zh: '已拥有' },
   'shop.soldOut': { en: 'Sold out', zh: '已售罄' },
   'shop.notEnoughPoints': { en: 'Not enough points', zh: '积分不足' },
+  'shop.alreadyHaveItem': { en: 'You already have this item', zh: '你已经拥有这件物品' },
+  'shop.redeemFailed': { en: 'Something went wrong, please try again', zh: '出了点问题，请再试一次' },
+  'shop.loadFailed': { en: 'The shop could not load. Please refresh the page.', zh: '商店加载失败，请刷新页面。' },
+  // Stock badge on an item card.
+  'shop.leftCount': { en: '{count} left', zh: '剩 {count} 件' },
+
+  // ── Store admin: physical prizes waiting to be handed out ──
+  'shop.handoutTitle': { en: 'Prizes to hand out ({count})', zh: '待发放的奖品（{count}）' },
+  'shop.handoutHint': {
+    en: 'Physical prizes students have bought, oldest first. Mark each one when you give it to the student.',
+    zh: '学生兑换的实物奖品，按时间从早到晚排列。交给学生后请逐个标记。',
+  },
+  'shop.handoutNeedsMigration': {
+    en: 'Run the store migration in Supabase to turn on the Mark handed out button.',
+    zh: '请在 Supabase 中运行商店迁移脚本，以启用“标记已发放”按钮。',
+  },
+  'shop.handoutNone': { en: 'Nothing waiting. Every prize has been handed out.', zh: '没有待发放的奖品，全部已发放。' },
+  'shop.handoutMark': { en: 'Mark handed out', zh: '标记已发放' },
+  'shop.handedOut': { en: 'Handed out', zh: '已发放' },
+  'shop.handoutUndo': { en: 'Click to move it back to the waiting list', zh: '点击移回待发放列表' },
+  'shop.handoutFailed': { en: 'Could not save. Please try again.', zh: '保存失败，请重试。' },
   'shop.confirmPurchase': { en: 'Confirm purchase', zh: '确认购买' },
   'shop.purchased': { en: 'Purchased', zh: '购买成功' },
   'shop.empty': { en: 'Nothing in the shop yet', zh: '商店暂时没有商品' },

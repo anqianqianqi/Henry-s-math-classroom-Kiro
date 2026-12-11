@@ -46,6 +46,7 @@ export interface RedemptionWithDetails extends Redemption {
   blindbox_image_url?: string | null
   blindbox_image_urls?: string[]
   refunded_at?: string | null
+  handed_out_at?: string | null  // physical prizes: when Henry handed it over
 }
 
 export interface StudentBalance {

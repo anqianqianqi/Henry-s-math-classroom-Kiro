@@ -414,6 +414,10 @@ export default function AdminShopPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refunding, setRefunding] = useState<string | null>(null)
+  // Physical prizes waiting to be handed over. handoutSupported is false until
+  // migration 20261213 adds redemptions.handed_out_at.
+  const [handoutSupported, setHandoutSupported] = useState(false)
+  const [handingOut, setHandingOut] = useState<string | null>(null)
   // Image upload state
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
@@ -456,6 +460,37 @@ export default function AdminShopPage() {
 
   const loadData = useCallback(async () => {
     try {
+    // Start the requests that don't depend on the item list right away, so
+    // they run alongside it instead of one after another.
+    const redemptionsPromise = fetch('/api/shop/admin-redemptions', { cache: 'no-store' })
+    const studentRolesPromise = supabase
+      .from('user_roles')
+      .select('user_id, roles!inner(name)')
+      .eq('roles.name', 'student')
+    const assetsPromise = Promise.all([
+      supabase
+        .from('pet_room_backgrounds')
+        .select('id, name, image_url, animation_zones, shop_item_id')
+        .eq('is_active', true)
+        .not('shop_item_id', 'is', null),
+      supabase
+        .from('book_skins')
+        .select('id, name, image_url, shop_item_id')
+        .eq('is_active', true)
+        .eq('skin_type', 'cover')
+        .not('shop_item_id', 'is', null),
+      supabase
+        .from('challenge_rooms')
+        .select('id, name, room_url, shop_item_id')
+        .eq('is_active', true)
+        .not('shop_item_id', 'is', null),
+      supabase
+        .from('book_texture_packages')
+        .select('id, name, cover_url, inner_url, shop_item_id')
+        .eq('is_active', true)
+        .not('shop_item_id', 'is', null),
+    ])
+
     // Fetch all shop items (active + inactive) — hide pet categories on main
     const { data: shopItems, error: itemsError } = await supabase
       .from('shop_items')
@@ -474,33 +509,15 @@ export default function AdminShopPage() {
       const shopItemMap: Record<string, any> = {}
       for (const si of shopItems ?? []) shopItemMap[si.id] = si
 
-      const { data: bgRows } = await supabase
-        .from('pet_room_backgrounds')
-        .select('id, name, image_url, animation_zones, shop_item_id')
-        .eq('is_active', true)
-        .not('shop_item_id', 'is', null)
+      const [
+        { data: bgRows },
+        { data: skinRows },
+        { data: crRows },
+        { data: btpRows },
+      ] = await assetsPromise
       if (bgRows) setRoomBgs(bgRows.filter((bg: any) => shopItemMap[bg.shop_item_id]).map((bg: any) => ({ ...bg, animation_zones: bg.animation_zones ?? [] })))
-
-      const { data: skinRows } = await supabase
-        .from('book_skins')
-        .select('id, name, image_url, shop_item_id')
-        .eq('is_active', true)
-        .eq('skin_type', 'cover')
-        .not('shop_item_id', 'is', null)
       if (skinRows) setBookSkins(skinRows.filter((s: any) => shopItemMap[s.shop_item_id]))
-
-      const { data: crRows } = await supabase
-        .from('challenge_rooms')
-        .select('id, name, room_url, shop_item_id')
-        .eq('is_active', true)
-        .not('shop_item_id', 'is', null)
       if (crRows) setChallengeRooms((crRows as any[]).filter(r => shopItemMap[r.shop_item_id]))
-
-      const { data: btpRows } = await supabase
-        .from('book_texture_packages')
-        .select('id, name, cover_url, inner_url, shop_item_id')
-        .eq('is_active', true)
-        .not('shop_item_id', 'is', null)
       if (btpRows) setBookBundles((btpRows as any[]).filter(b => shopItemMap[b.shop_item_id]))
     } catch (_) {}
 
@@ -526,9 +543,10 @@ export default function AdminShopPage() {
     }
 
     // Fetch all redemptions via server route (service role bypasses RLS)
-    const redemptionsRes = await fetch('/api/shop/admin-redemptions')
+    const redemptionsRes = await redemptionsPromise
     if (redemptionsRes.ok) {
-      const { redemptions: redemptionData } = await redemptionsRes.json()
+      const { redemptions: redemptionData, handout_supported } = await redemptionsRes.json()
+      setHandoutSupported(handout_supported === true)
       setRedemptions((redemptionData ?? []).map((r: any) => ({
         id: r.id,
         user_id: r.user_id,
@@ -540,6 +558,7 @@ export default function AdminShopPage() {
         item_commodity_type: r.item_commodity_type,
         blindbox_image_url: r.blindbox_image_url ?? null,
         refunded_at: r.refunded_at ?? null,
+        handed_out_at: r.handed_out_at ?? null,
       })))
     } else {
       console.error('[admin/shop] admin-redemptions error:', await redemptionsRes.text())
@@ -547,10 +566,7 @@ export default function AdminShopPage() {
 
     // Fetch all students and their balances from student_wallets (single query)
     // NOTE: do NOT filter by class_id — students may only have class-scoped roles
-    const { data: studentRoles } = await supabase
-      .from('user_roles')
-      .select('user_id, roles!inner(name)')
-      .eq('roles.name', 'student')
+    const { data: studentRoles } = await studentRolesPromise
 
     const studentIds = [...new Set((studentRoles ?? []).map((r: any) => r.user_id))]
 
@@ -1060,6 +1076,28 @@ export default function AdminShopPage() {
       return
     }
     await loadData()
+  }
+
+  async function handleHandout(redemptionId: string, handedOut: boolean) {
+    setHandingOut(redemptionId)
+    setError(null)
+    try {
+      const res = await fetch('/api/shop/handout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ redemption_id: redemptionId, handed_out: handedOut }),
+      })
+      if (!res.ok) {
+        setError(t('shop.handoutFailed'))
+        return
+      }
+      const stamp = handedOut ? new Date().toISOString() : null
+      setRedemptions((prev) => prev.map((r) => (r.id === redemptionId ? { ...r, handed_out_at: stamp } : r)))
+    } catch {
+      setError(t('shop.handoutFailed'))
+    } finally {
+      setHandingOut(null)
+    }
   }
 
   async function handleRefund(redemptionId: string, pointsSpent: number, studentName: string) {
@@ -1834,6 +1872,60 @@ export default function AdminShopPage() {
           )}
         </section>
 
+        {/* ── Physical prizes waiting to be handed out ── */}
+        {(() => {
+          const waiting = redemptions
+            .filter((r) =>
+              !r.refunded_at &&
+              !r.handed_out_at &&
+              (r.item_commodity_type === 'physical' || r.item_commodity_type === 'physical_blindbox'))
+            .sort((a, b) => new Date(a.redeemed_at).getTime() - new Date(b.redeemed_at).getTime())
+          return (
+            <section>
+              <h2 className="text-lg font-bold text-gray-900 mb-1">
+                {t('shop.handoutTitle', { count: waiting.length })}
+              </h2>
+              <p className="text-sm text-gray-500 mb-4">
+                {handoutSupported ? t('shop.handoutHint') : t('shop.handoutNeedsMigration')}
+              </p>
+              <Card>
+                <Card.Body>
+                  {waiting.length === 0 ? (
+                    <p className="text-center text-gray-500 py-4">{t('shop.handoutNone')}</p>
+                  ) : (
+                    <ul className="divide-y divide-gray-50">
+                      {waiting.map((r) => (
+                        <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
+                          {r.blindbox_image_url ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img src={r.blindbox_image_url} alt="" className="w-10 h-10 object-cover rounded-lg border border-gray-200 flex-shrink-0" />
+                          ) : (
+                            <span className="w-10 h-10 flex items-center justify-center rounded-lg bg-amber-50 flex-shrink-0">📦</span>
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <div className="font-medium text-gray-900 truncate">{r.student_name}</div>
+                            <div className="text-gray-600 truncate">{r.item_title}</div>
+                          </div>
+                          <span className="text-gray-400 text-xs whitespace-nowrap">
+                            {new Date(r.redeemed_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                          </span>
+                          <button
+                            disabled={!handoutSupported || handingOut === r.id}
+                            onClick={() => handleHandout(r.id, true)}
+                            className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-green-50 text-green-700 hover:bg-green-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                          >
+                            {handingOut === r.id ? '…' : t('shop.handoutMark')}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card.Body>
+              </Card>
+            </section>
+          )
+        })()}
+
         {/* ── Redemption Log ── */}
         <section>
           <h2 className="text-lg font-bold text-gray-900 mb-4">{t('shopAdmin.redemptions')}</h2>
@@ -1874,6 +1966,17 @@ export default function AdminShopPage() {
                               )}
                               {!r.refunded_at && r.item_commodity_type === 'physical' && (
                                 <span className="text-[10px] font-semibold bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">📦 Physical</span>
+                              )}
+                              {!r.refunded_at && r.handed_out_at && (
+                                <button
+                                  type="button"
+                                  disabled={handingOut === r.id}
+                                  onClick={() => handleHandout(r.id, false)}
+                                  title={t('shop.handoutUndo')}
+                                  className="text-[10px] font-semibold bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full hover:bg-green-200 disabled:opacity-50"
+                                >
+                                  ✓ {t('shop.handedOut')}
+                                </button>
                               )}
                             </div>
                           </td>
