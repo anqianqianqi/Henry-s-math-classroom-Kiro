@@ -10,7 +10,7 @@
  *
  * POST { action, ... } -> changes a class or its timetable from the Studio's
  * Classes tab: create, update, add-weekly, update-weekly, delete-weekly,
- * add-session, update-session, delete-session. See changeClass in
+ * add-session, update-session, delete-session, add-recording. See changeClass in
  * lib/studio/hub.ts for each action's fields.
  */
 

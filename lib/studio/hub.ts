@@ -94,6 +94,8 @@ export interface WeekView {
     modeOverride: boolean
     inSeries: boolean
     problems: Array<{ id: string; title: string }>
+    /** The recording link posted on this session, if any. */
+    recording: string | null
   }>
 }
 
@@ -159,6 +161,19 @@ export async function readWeek(supabase: StudioDb, start: string, today = school
     }
   }
 
+  // Recording links already posted on this week's sessions.
+  const recordingAt = new Map<string, string>()
+  const sessionIds = sessionsRead.rows.map((r: any) => r.id)
+  if (sessionIds.length > 0) {
+    const { data: recordings, error } = await supabase
+      .from('session_materials')
+      .select('occurrence_id, file_url')
+      .in('occurrence_id', sessionIds)
+      .eq('material_type', 'recording')
+    if (error) throw error
+    for (const r of (recordings as any[]) || []) recordingAt.set(r.occurrence_id, r.file_url)
+  }
+
   const students = new Map<string, number>()
   for (const m of (membersRes.data as any[]) || []) {
     const role = Array.isArray(m.roles) ? m.roles[0]?.name : m.roles?.name
@@ -199,6 +214,7 @@ export async function readWeek(supabase: StudioDb, start: string, today = school
       modeOverride: s.meeting_mode != null,
       inSeries: s.series_id != null,
       problems: problemsAt.get(`${s.class_id}|${s.occurrence_date}`) || [],
+      recording: recordingAt.get(s.id) ?? null,
     })
   }
   return view
@@ -435,6 +451,43 @@ export async function changeClass(
       const session = await sessionRow(supabase, id(body.sessionId, 'sessionId'))
       await deleteOccurrence(supabase, session.id, session.class_id)
       return { classId: session.class_id }
+    }
+
+    case 'add-recording': {
+      // Phase 8: after class the Studio files the recording into the class's
+      // Baidu folder and posts that folder's shared link on the session, so
+      // students see "Recording" under it. Posting the same link twice is a no-op.
+      const session = await sessionRow(supabase, id(body.sessionId, 'sessionId'))
+      const url = meetingLink(body.url)
+      if (!url) throw new HubError('url is required.')
+      const title = optionalText(body.title, 200) || 'Class recording'
+      const { data: existing, error: readError } = await supabase
+        .from('session_materials')
+        .select('id')
+        .eq('occurrence_id', session.id)
+        .eq('material_type', 'recording')
+        .eq('file_url', url)
+        .limit(1)
+      if (readError) throw readError
+      if (((existing as any[]) || []).length > 0) return { classId: session.class_id, materialId: (existing as any[])[0].id, alreadyPosted: true }
+      const { data: material, error } = await supabase
+        .from('session_materials')
+        .insert({
+          occurrence_id: session.id,
+          class_id: session.class_id,
+          uploaded_by: userId,
+          title,
+          description: optionalText(body.description, 500) ?? null,
+          file_url: url,
+          file_type: 'text/uri-list',
+          file_size: 0,
+          material_type: 'recording',
+          is_available: true,
+        })
+        .select('id')
+        .single()
+      if (error) throw error
+      return { classId: session.class_id, materialId: (material as any).id }
     }
 
     default:
