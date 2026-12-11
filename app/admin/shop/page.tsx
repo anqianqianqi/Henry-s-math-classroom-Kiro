@@ -415,7 +415,7 @@ export default function AdminShopPage() {
   const [error, setError] = useState<string | null>(null)
   const [refunding, setRefunding] = useState<string | null>(null)
   // Physical prizes waiting to be handed over. handoutSupported is false until
-  // migration 20261213 adds redemptions.handed_out_at.
+  // migration 20261220 adds redemptions.handed_out_at.
   const [handoutSupported, setHandoutSupported] = useState(false)
   const [handingOut, setHandingOut] = useState<string | null>(null)
   // Image upload state

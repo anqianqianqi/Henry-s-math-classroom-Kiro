@@ -3,7 +3,7 @@
 // Body: { redemption_id: string, handed_out?: boolean }  (handed_out defaults to true)
 //
 // Needs the handed_out_at / handed_out_by columns from
-// supabase/migrations/20261213_store_sales_counts_and_prize_handout.sql.
+// supabase/migrations/20261220_store_sales_counts_and_prize_handout.sql.
 
 import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
 import { createClient } from '@supabase/supabase-js'

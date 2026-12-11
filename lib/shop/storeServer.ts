@@ -25,7 +25,7 @@ const isBlindbox = (t: string | null | undefined) =>
  * How many times each item has been bought, counted the same way the redeem
  * functions count when they refuse a sold-out item (every redemption row).
  *
- * Uses shop_item_sales_counts (migration 20261213) so the database does the
+ * Uses shop_item_sales_counts (migration 20261220) so the database does the
  * counting. On a database where that migration has not run yet, falls back to
  * one count-only request per item, which still downloads no purchase rows.
  */

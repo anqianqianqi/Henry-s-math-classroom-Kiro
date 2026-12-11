@@ -38,7 +38,7 @@ export async function GET() {
     )
 
     // Fetch all redemptions including set_id, refund and hand-out info.
-    // handed_out_at arrives with migration 20261213; before it has run, read
+    // handed_out_at arrives with migration 20261220; before it has run, read
     // without it and tell the page the hand-out button isn't available yet.
     const baseColumns = 'id, user_id, item_id, points_spent, redeemed_at, refunded_at, refunded_by, set_id'
     let handoutSupported = true
