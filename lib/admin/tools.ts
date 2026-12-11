@@ -24,6 +24,7 @@ export const ADMIN_TOOL_GROUPS: Array<{ title: TranslationKey; links: AdminTool[
       { href: '/classes', label: 'adminHome.linkClasses' },
       { href: '/admin/schedules', label: 'adminHome.linkSchedules' },
       { href: '/students', label: 'adminHome.linkStudents' },
+      { href: '/progress', label: 'adminHome.linkProgress' },
       { href: '/join-requests', label: 'adminHome.linkJoinRequests' },
     ],
   },

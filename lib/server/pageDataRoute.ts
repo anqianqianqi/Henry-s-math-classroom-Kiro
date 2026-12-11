@@ -8,6 +8,7 @@ import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
+import { PageDataNotFound } from './pageDataErrors'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -36,4 +37,4 @@ export async function servePageData<T>(
   }
 }
 
-export class PageDataNotFound extends Error {}
+export { PageDataNotFound }

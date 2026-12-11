@@ -573,7 +573,13 @@ export default function DashboardPage() {
 
         {user && (
           <section className="mb-8">
-            <h2 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-3">{t('dash.sectionProgress')}</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-bold uppercase tracking-widest text-gray-500">{t('dash.sectionProgress')}</h2>
+              <button type="button" onClick={() => router.push('/progress')}
+                className="text-xs font-semibold text-primary-700 hover:text-primary-800">
+                {t('progress.seeAll')} →
+              </button>
+            </div>
             <StudyCurveSection userId={user.id} />
           </section>
         )}

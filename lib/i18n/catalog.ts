@@ -20,6 +20,7 @@
  *   messages/classes.ts      classes, enrolment, grading
  *   messages/admin.ts        teacher/admin tooling
  *   messages/studio.ts       the grading desk (local-only, app/studio)
+ *   messages/progress.ts     the Progress page and class progress
  *
  * ── WHAT IS NOT HERE ────────────────────────────────────────
  * Author-written content, which a catalog cannot cover: class names, challenge
@@ -42,6 +43,7 @@ import { shop } from './messages/shop'
 import { classes } from './messages/classes'
 import { admin } from './messages/admin'
 import { studio } from './messages/studio'
+import { progress } from './messages/progress'
 
 export type Language = 'en' | 'zh'
 
@@ -69,6 +71,7 @@ export const catalog = {
   ...classes,
   ...admin,
   ...studio,
+  ...progress,
 } as const
 
 export type TranslationKey = keyof typeof catalog

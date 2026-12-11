@@ -178,9 +178,16 @@ export default function StudentHistoryPage() {
         {/* Study Curve — per-tag breakdown */}
         {student && (
           <div className="mb-8">
-            <div className="mb-3">
-              <h2 className="text-lg font-bold text-gray-900">📊 Study Curve</h2>
-              <p className="text-sm text-gray-500">{t('students.byTopic')}</p>
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">📊 Study Curve</h2>
+                <p className="text-sm text-gray-500">{t('students.byTopic')}</p>
+              </div>
+              {/* The full Progress page, exactly as the student sees it. */}
+              <a href={`/progress?student=${studentId}`}
+                className="shrink-0 text-sm font-semibold text-primary-700 hover:text-primary-800">
+                {t('progress.seeAll')} →
+              </a>
             </div>
             <StudentStudyCurve userId={studentId} />
           </div>
