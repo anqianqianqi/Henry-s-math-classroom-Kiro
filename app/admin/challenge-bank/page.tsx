@@ -26,6 +26,8 @@ interface PoolChallenge {
   image_url?: string | null
   /** Editable .henryproblem snapshot, graph stripped. Null for plain challenges. */
   henryproblem?: unknown
+  /** Snapshot name when it came from Problem Studio. */
+  source?: string | null
   created_at: string
 }
 
@@ -134,7 +136,7 @@ export default function ChallengeBankPage() {
       { data: templateData },
     ] = await Promise.all([
       supabase.from('challenge_bank')
-        .select('id, title, description, tag_ids, max_points, image_url, created_at')
+        .select('id, title, description, tag_ids, max_points, image_url, created_at, source:henryproblem->>source_basename')
         .order('created_at', { ascending: false }),
       supabase.from('challenge_tags')
         .select('id, challenge_tag_names(language, name)')
@@ -554,6 +556,9 @@ export default function ChallengeBankPage() {
                           <p className="text-sm text-gray-600 mt-1 line-clamp-2">{challenge.description}</p>
                           <div className="flex flex-wrap gap-2 mt-2">
                             <Badge variant="info">{challenge.max_points} pts</Badge>
+                            {challenge.source && (
+                              <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-semibold">{t('bankPicker.fromStudio')}</span>
+                            )}
                             {challenge.tag_ids?.map(tid => {
                               const tag = tags.find(t => t.id === tid)
                               return tag ? (

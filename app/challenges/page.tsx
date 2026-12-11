@@ -11,21 +11,7 @@ import { runSchedulerForClass } from '@/lib/scheduler'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { schoolDateString, schoolDateOffset } from '@/lib/utils/timezone'
-import { HenryProblemSheet } from '@/components/HenryProblemSheet'
-import { readStoredHenryProblem } from '@/lib/henryproblem'
-import { bankUsedForClass, loadBankSnapshot, publishBankProblem } from '@/lib/challenges/publish'
-
-/** A challenge-bank item as shown in the assign-from-bank modal. */
-interface BankChallenge {
-  id: string
-  title: string
-  description: string
-  tag_ids: string[]
-  image_url?: string | null
-  max_points?: number | null
-  /** Editable .henryproblem snapshot, graph stripped. Null for plain challenges. */
-  henryproblem?: unknown
-}
+import { BankPicker } from '@/components/challenges/BankPicker'
 
 interface Challenge {
   id: string
@@ -110,16 +96,6 @@ export default function ChallengesPage() {
 
   // Assign-from-bank modal state
   const [pickTarget, setPickTarget] = useState<{ classId: string, className: string, date: string } | null>(null)
-  const [bankChallenges, setBankChallenges] = useState<BankChallenge[]>([])
-  const [bankTagMap, setBankTagMap] = useState<Record<string, string>>({}) // tagId → name
-  const [bankSearch, setBankSearch] = useState('')
-  const [bankLoading, setBankLoading] = useState(false)
-  const [assigning, setAssigning] = useState(false)
-  // Set of bank IDs that have been published to the target class with ≥2 submissions
-  const [usedBankIds, setUsedBankIds] = useState<Set<string>>(new Set())
-  const [showUsed, setShowUsed] = useState(false)
-  // Two-step confirm: null = browse, non-null = confirm stage
-  const [pendingChallenge, setPendingChallenge] = useState<BankChallenge | null>(null)
   // Lightbox for zoomed image preview
   const [imgLightbox, setImgLightbox] = useState<string | null>(null)
   
@@ -599,45 +575,9 @@ export default function ChallengesPage() {
     return assignments?.map((a: any) => a.classes?.name).filter(Boolean) || []
   }
 
-  // ── Assign-from-bank modal ────────────────────────────────────────────────
-  async function openPickModal(classId: string, className: string, date: string) {
+  // ── Assign-from-bank: components/challenges/BankPicker.tsx ─────────────
+  function openPickModal(classId: string, className: string, date: string) {
     setPickTarget({ classId, className, date })
-    setBankSearch('')
-    setShowUsed(false)
-    setPendingChallenge(null)
-    setBankLoading(true)
-
-    // The list leaves out each problem's full snapshot; the preview loads it
-    // for the one problem clicked (selectBankChallenge below).
-    const [{ data: challenges }, { data: tagsData }, usedIds] = await Promise.all([
-      supabase
-        .from('challenge_bank')
-        .select('id, title, description, tag_ids, image_url, max_points')
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('challenge_tags')
-        .select('id, challenge_tag_names(language, name)')
-        .order('created_at'),
-      // Bank items this class already worked on (a published copy with ≥ 2 hand-ins).
-      bankUsedForClass(supabase, classId),
-    ])
-    setBankChallenges(
-      (challenges || []).map((c: any) => ({ ...c, tag_ids: c.tag_ids || [] }))
-    )
-
-    // Build tag name map
-    const tagMap: Record<string, string> = {}
-    for (const t of tagsData || []) {
-      const name =
-        (t as any).challenge_tag_names?.find((n: any) => n.language === 'en')?.name ||
-        (t as any).challenge_tag_names?.find((n: any) => n.language === 'zh')?.name ||
-        (t as any).id.slice(0, 8)
-      tagMap[(t as any).id] = name
-    }
-    setBankTagMap(tagMap)
-
-    setUsedBankIds(usedIds)
-    setBankLoading(false)
   }
 
   async function handleUnassignChallenge(challengeId: string, classId: string) {
@@ -667,51 +607,6 @@ export default function ChallengesPage() {
 
     // Refresh the week grid and challenge list
     await loadChallenges()
-  }
-
-  /** Show a bank problem in the preview, loading its snapshot on demand. */
-  async function selectBankChallenge(bankChallenge: BankChallenge) {
-    setPendingChallenge(bankChallenge)
-    if (bankChallenge.henryproblem !== undefined) return
-    const henryproblem = await loadBankSnapshot(supabase, bankChallenge.id)
-    setPendingChallenge(prev => (prev && prev.id === bankChallenge.id ? { ...prev, henryproblem } : prev))
-  }
-
-  async function handleAssignFromBank(bankChallenge: BankChallenge) {
-    if (!pickTarget) return
-    setAssigning(true)
-    try {
-      // One step: create the copy, give it to the class, and retire older
-      // copies of the same problem for this class. All or nothing.
-      const newId = await publishBankProblem(supabase, {
-        bankId: bankChallenge.id,
-        date: pickTarget.date,
-        classIds: [pickTarget.classId],
-        replacePrevious: true,
-      })
-      const newChallenge = { id: newId }
-
-      // Update the local grid immediately — append to the array for this date
-      setWeekGrid(prev => {
-        const classGrid = prev[pickTarget.classId] || {}
-        const existing = classGrid[pickTarget.date] || []
-        return {
-          ...prev,
-          [pickTarget.classId]: {
-            ...classGrid,
-            [pickTarget.date]: [...existing, { id: newChallenge.id, title: bankChallenge.title }],
-          },
-        }
-      })
-
-      setPickTarget(null)
-      // Refresh the full challenge list so Today's Challenges updates
-      await loadChallenges()
-    } catch (err: any) {
-      alert('Failed to assign: ' + (err?.message || err))
-    } finally {
-      setAssigning(false)
-    }
   }
 
   // ── Week schedule grid (teacher only) ────────────────────────────────────
@@ -1532,193 +1427,25 @@ export default function ChallengesPage() {
         )}
       </main>
 
-      {/* ── Assign-from-bank modal ── */}
+      {/* ── Assign-from-bank: the shared picker ── */}
       {pickTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div
-            className={`bg-white rounded-2xl shadow-2xl w-full flex flex-col max-h-[85vh] ${
-              pendingChallenge && readStoredHenryProblem(pendingChallenge.henryproblem)
-                ? 'max-w-2xl'   // the worksheet needs more room than a text snippet
-                : 'max-w-lg'
-            }`}
-          >
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-gray-100 flex items-start justify-between gap-3 shrink-0">
-              <div>
-                <h2 className="text-lg font-bold text-gray-900">{t('challenge.assignFromBank')}</h2>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  <span className="font-medium text-gray-700">{pickTarget.className}</span>
-                  {' · '}
-                  {new Date(pickTarget.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                </p>
-              </div>
-              <button
-                onClick={() => setPickTarget(null)}
-                className="text-gray-400 hover:text-gray-600 text-xl leading-none mt-0.5"
-              >
-                ×
-              </button>
-            </div>
-
-            {/* Search — hidden in confirm stage */}
-            {!pendingChallenge && (
-            <div className="px-6 py-3 border-b border-gray-100 shrink-0">
-              <input
-                type="text"
-                value={bankSearch}
-                onChange={e => setBankSearch(e.target.value)}
-                placeholder={t('challenge.searchWithTag')}
-                autoFocus
-                className="w-full px-3 py-2 border-2 border-gray-200 rounded-xl text-sm focus:border-primary-400 focus:ring-2 focus:ring-primary-100 transition-colors"
-              />
-              {usedBankIds.size > 0 && (
-                <label className="flex items-center gap-2 mt-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={showUsed}
-                    onChange={e => setShowUsed(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded text-primary-600"
-                  />
-                  <span className="text-xs text-gray-500">
-                    Show {usedBankIds.size} already-used problem{usedBankIds.size !== 1 ? 's' : ''} (≥2 submissions from this class)
-                  </span>
-                </label>
-              )}
-            </div>
-            )}
-
-            {/* Challenge list — or confirm panel */}
-            <div className="flex-1 overflow-y-auto px-6 py-3 space-y-2">
-              {pendingChallenge ? (
-                /* ── Confirm stage ── */
-                <div className="space-y-4 py-2">
-                  <div className="p-4 rounded-xl bg-primary-50 border border-primary-200">
-                    <p className="text-xs font-semibold text-primary-500 uppercase tracking-wide mb-1">{t('challenge.selectedChallenge')}</p>
-                    {(() => {
-                      // .henryproblem items preview as the worksheet students
-                      // will actually see, rather than a truncated description.
-                      const sheet = readStoredHenryProblem(pendingChallenge.henryproblem)
-                      if (sheet) {
-                        return (
-                          <HenryProblemSheet
-                            problem={sheet.problem}
-                            graphUrl={pendingChallenge.image_url}
-                            onGraphClick={url => setImgLightbox(url)}
-                            zoomable
-                            className="mt-2"
-                          />
-                        )
-                      }
-                      return (
-                        <>
-                          <p className="font-bold text-gray-900">{pendingChallenge.title}</p>
-                          <p className="text-sm text-gray-600 mt-1 line-clamp-4">{pendingChallenge.description}</p>
-                          {pendingChallenge.image_url && (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={pendingChallenge.image_url}
-                              alt="Challenge"
-                              onClick={() => setImgLightbox(pendingChallenge.image_url!)}
-                              className="mt-3 w-full rounded-lg object-contain max-h-48 bg-white border border-primary-100 cursor-zoom-in"
-                            />
-                          )}
-                          {pendingChallenge.tag_ids.length > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-2">
-                              {pendingChallenge.tag_ids.map(tid => bankTagMap[tid] ? (
-                                <span key={tid} className="px-2 py-0.5 bg-white text-primary-600 rounded-full text-xs border border-primary-200">
-                                  {bankTagMap[tid]}
-                                </span>
-                              ) : null)}
-                            </div>
-                          )}
-                        </>
-                      )
-                    })()}
-                  </div>
-                  {usedBankIds.has(pendingChallenge.id) && (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-700">
-                      ⚠️ This problem has been assigned to this class before with ≥2 submissions. The old assignment will be retired and prior submissions carried over.
-                    </div>
-                  )}
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setPendingChallenge(null)}
-                      className="flex-1 py-2.5 text-sm font-medium text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors"
-                    >
-                      ← Back
-                    </button>
-                    <button
-                      onClick={() => handleAssignFromBank(pendingChallenge)}
-                      disabled={assigning}
-                      className="flex-1 py-2.5 text-sm font-semibold text-white bg-primary-600 rounded-xl hover:bg-primary-700 disabled:opacity-50 transition-colors"
-                    >
-                      {assigning ? 'Publishing…' : '✓ Confirm & Publish'}
-                    </button>
-                  </div>
-                </div>
-              ) : bankLoading ? (
-                <p className="text-center text-gray-400 py-8 text-sm">Loading…</p>
-              ) : bankChallenges.filter(c => {
-                  const q = bankSearch.trim().toLowerCase()
-                  const matchesSearch = !q ||
-                    c.title.toLowerCase().includes(q) ||
-                    c.description.toLowerCase().includes(q) ||
-                    c.tag_ids.some(tid => (bankTagMap[tid] || '').toLowerCase().includes(q))
-                  const notHidden = showUsed || !usedBankIds.has(c.id)
-                  return matchesSearch && notHidden
-                }).length === 0 ? (
-                <p className="text-center text-gray-400 py-8 text-sm">{t('challenge.noneFound')}</p>
-              ) : (
-                bankChallenges
-                  .filter(c => {
-                    const q = bankSearch.trim().toLowerCase()
-                    const matchesSearch = !q ||
-                      c.title.toLowerCase().includes(q) ||
-                      c.description.toLowerCase().includes(q) ||
-                      c.tag_ids.some(tid => (bankTagMap[tid] || '').toLowerCase().includes(q))
-                    const notHidden = showUsed || !usedBankIds.has(c.id)
-                    return matchesSearch && notHidden
-                  })
-                  .map(c => (
-                    <div
-                      key={c.id}
-                      className="flex items-start gap-3 p-3 rounded-xl border border-gray-100 hover:border-primary-300 hover:bg-primary-50/30 transition-colors"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-gray-900 text-sm">{c.title}</p>
-                        <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{c.description}</p>
-                        {c.tag_ids.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1.5">
-                            {c.tag_ids.map(tid => bankTagMap[tid] ? (
-                              <span key={tid} className="px-2 py-0.5 bg-primary-50 text-primary-600 rounded-full text-xs">
-                                {bankTagMap[tid]}
-                              </span>
-                            ) : null)}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => selectBankChallenge(c)}
-                        className="shrink-0 px-3 py-1.5 bg-primary-600 text-white text-xs font-semibold rounded-lg hover:bg-primary-700 transition-colors"
-                      >
-                        {assigning ? '…' : 'Select →'}
-                      </button>
-                    </div>
-                  ))
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-3 border-t border-gray-100 shrink-0">
-              <button
-                onClick={() => setPickTarget(null)}
-                className="w-full py-2 text-sm text-gray-500 hover:text-gray-700 transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
+        <BankPicker
+          supabase={supabase}
+          target={pickTarget}
+          onClose={() => setPickTarget(null)}
+          onImageClick={url => setImgLightbox(url)}
+          onPublished={async (item, challengeId) => {
+            const target = pickTarget
+            // Show it in the grid at once, then refresh so Today's Challenges updates.
+            setWeekGrid(prev => {
+              const classGrid = prev[target.classId] || {}
+              const existing = classGrid[target.date] || []
+              return { ...prev, [target.classId]: { ...classGrid, [target.date]: [...existing, { id: challengeId, title: item.title }] } }
+            })
+            setPickTarget(null)
+            await loadChallenges()
+          }}
+        />
       )}
       {/* ── Image lightbox ── */}
       {imgLightbox && (
