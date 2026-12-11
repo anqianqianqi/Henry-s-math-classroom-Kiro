@@ -1,0 +1,141 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+import { fakeSupabase, type FakeOptions } from './helpers/fakeSupabase'
+import { weekStart } from '@/lib/studio/hub'
+
+const ORIGINAL_ENV = { ...process.env }
+let fake: ReturnType<typeof fakeSupabase>
+
+const C1 = '11111111-1111-4111-8111-111111111111'
+const S1 = '22222222-2222-4222-8222-222222222222'
+const SER = '33333333-3333-4333-8333-333333333333'
+
+async function load<T>(path: string, opts: FakeOptions = {}): Promise<T> {
+  vi.resetModules()
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co'
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key'
+  fake = fakeSupabase(opts)
+  vi.doMock('@supabase/supabase-js', () => ({ createClient: vi.fn(() => fake) }))
+  return import(path) as Promise<T>
+}
+
+const week = (q = '') => new NextRequest(`http://localhost/api/studio/week${q}`, { headers: { authorization: 'Bearer good-token' } })
+const post = (body: unknown) => new NextRequest('http://localhost/api/studio/classes', {
+  method: 'POST', headers: { authorization: 'Bearer good-token', 'content-type': 'application/json' }, body: JSON.stringify(body),
+})
+
+afterEach(() => {
+  process.env = { ...ORIGINAL_ENV }
+  vi.doUnmock('@supabase/supabase-js')
+})
+
+const ROWS = {
+  classes: [{ id: C1, name: 'Algebra 1', location: null, timezone: 'America/New_York', meeting_mode: 'remote', meeting_url: 'https://zoom.us/j/1' }],
+  class_occurrences: [
+    { id: S1, class_id: C1, occurrence_date: '2026-12-14', start_time: '16:00:00', end_time: '17:00:00', session_number: 3, status: 'upcoming', topic: null, series_id: SER, meeting_mode: 'in_person' },
+    { id: 's2', class_id: C1, occurrence_date: '2026-12-16', start_time: '16:00:00', end_time: '17:00:00', session_number: 4, status: 'upcoming', topic: 'Review', series_id: null, meeting_mode: null },
+  ],
+  class_schedule_series: [{ id: SER, class_id: C1, weekday: 1, start_time: '16:00:00', end_time: '17:00:00', effective_from: '2026-09-01', effective_until: null }],
+  class_members: [{ class_id: C1, roles: { name: 'student' } }, { class_id: C1, roles: { name: 'student' } }, { class_id: C1, roles: { name: 'teacher' } }],
+  daily_challenges: [{ id: 'ch1', title: 'Exponent 12', challenge_date: '2026-12-14' }],
+  challenge_assignments: [{ challenge_id: 'ch1', class_id: C1 }],
+}
+
+describe('weekStart', () => {
+  it('finds the Monday of the week', () => {
+    expect(weekStart('2026-12-11')).toBe('2026-12-07') // Friday
+    expect(weekStart('2026-12-13')).toBe('2026-12-07') // Sunday
+    expect(weekStart('2026-12-14')).toBe('2026-12-14') // Monday
+  })
+})
+
+describe('GET /api/studio/week', () => {
+  it('requires a teacher', async () => {
+    const { GET } = await load<any>('@/app/api/studio/week/route', { roles: ['student'] })
+    expect((await GET(week())).status).toBe(403)
+  })
+
+  it('returns classes, weekly times and the week\'s sessions with their problems', async () => {
+    const { GET } = await load<any>('@/app/api/studio/week/route', { rows: ROWS })
+    const res = await GET(week('?start=2026-12-16'))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.start).toBe('2026-12-14')
+    expect(body.end).toBe('2026-12-20')
+    expect(body.meetingModeReady).toBe(true)
+    expect(body.classes[0]).toMatchObject({
+      id: C1, mode: 'remote', meetingUrl: 'https://zoom.us/j/1', students: 2,
+      series: [{ id: SER, weekday: 1, start: '16:00', end: '17:00', from: '2026-09-01', until: null }],
+    })
+    expect(body.sessions[0]).toMatchObject({ id: S1, mode: 'in_person', modeOverride: true, inSeries: true, problems: [{ id: 'ch1', title: 'Exponent 12' }] })
+    expect(body.sessions[1]).toMatchObject({ mode: 'remote', modeOverride: false, inSeries: false, problems: [], topic: 'Review' })
+    const sessions = fake.calls.find(c => c.table === 'class_occurrences')!
+    expect(sessions.filters).toContainEqual(['occurrence_date', 'gte', '2026-12-14'])
+    expect(sessions.filters).toContainEqual(['occurrence_date', 'lte', '2026-12-20'])
+  })
+
+  it('still works before the meeting-mode migration has run', async () => {
+    const { GET } = await load<any>('@/app/api/studio/week/route', { rows: ROWS, missingColumns: ['meeting_mode'] })
+    const body = await (await GET(week('?start=2026-12-14'))).json()
+    expect(body.meetingModeReady).toBe(false)
+    expect(body.classes).toHaveLength(1)
+    expect(body.sessions).toHaveLength(2)
+  })
+
+  it('refuses a malformed start', async () => {
+    const { GET } = await load<any>('@/app/api/studio/week/route', { rows: ROWS })
+    expect((await GET(week('?start=next-week'))).status).toBe(400)
+  })
+})
+
+describe('POST /api/studio/classes', () => {
+  it('creates a class with its mode, and makes the caller its teacher', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: { roles: [{ id: 'role-teacher' }] } })
+    const res = await POST(post({ action: 'create', name: '  Geometry ', mode: 'remote', meetingUrl: 'https://zoom.us/j/9' }))
+    expect(res.status).toBe(200)
+    const insert = fake.calls.find(c => c.table === 'classes' && c.op === 'insert')!
+    expect(insert.payload).toMatchObject({ name: 'Geometry', meeting_mode: 'remote', meeting_url: 'https://zoom.us/j/9', created_by: 'teacher-1', is_active: true })
+    const role = fake.calls.find(c => c.table === 'user_roles' && c.op === 'insert')!
+    expect(role.payload).toMatchObject({ user_id: 'teacher-1', role_id: 'role-teacher' })
+  })
+
+  it('says what to run when the mode columns are missing', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: ROWS, missingColumns: ['meeting_mode'] })
+    const res = await POST(post({ action: 'update', classId: C1, mode: 'in_person' }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toMatch(/20261214_class_meeting_mode/)
+  })
+
+  it('switches one session to in person without touching its time', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: ROWS })
+    const res = await POST(post({ action: 'update-session', sessionId: S1, mode: 'in_person' }))
+    expect(res.status).toBe(200)
+    const update = fake.calls.find(c => c.table === 'class_occurrences' && c.op === 'update')!
+    expect(update.payload).toMatchObject({ meeting_mode: 'in_person' })
+    expect(update.payload).not.toHaveProperty('series_id')
+  })
+
+  it('adds a weekly time and generates sessions from it', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: ROWS })
+    const res = await POST(post({ action: 'add-weekly', classId: C1, weekday: 3, start: '18:00', end: '19:30' }))
+    expect(res.status).toBe(200)
+    const series = fake.calls.find(c => c.table === 'class_schedule_series' && c.op === 'insert')!
+    expect(series.payload).toMatchObject({ class_id: C1, weekday: 3, start_time: '18:00:00', end_time: '19:30:00', timezone: 'America/New_York' })
+  })
+
+  it('refuses bad input with a sentence', async () => {
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: ROWS })
+    for (const body of [
+      { action: 'create', name: '' },
+      { action: 'update', classId: 'nope', name: 'x' },
+      { action: 'add-weekly', classId: C1, weekday: 9, start: '18:00', end: '19:00' },
+      { action: 'add-session', classId: C1, date: '2026-12-20', start: '19:00', end: '18:00' },
+      { action: 'update', classId: C1, mode: 'hybrid' },
+      { action: 'explode' },
+    ]) {
+      const res = await POST(post(body))
+      expect(res.status, JSON.stringify(body)).toBe(400)
+      expect(typeof (await res.json()).error).toBe('string')
+    }
+  })
+})
