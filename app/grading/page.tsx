@@ -2,13 +2,13 @@
 
 export const dynamic = 'force-dynamic'
 
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { HomeButton } from '@/components/ui/HomeButton'
 import { SubmissionSpread, type SpreadChallenge } from '@/components/grading/SubmissionSpread'
 import { useSubmissionComments } from '@/lib/grading/useSubmissionComments'
 
@@ -280,17 +280,7 @@ export default function GradingPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10">
-      <header className="bg-white/80 backdrop-blur-sm shadow-sm sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-4 py-3 sm:py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="sm" onClick={() => router.push('/dashboard')}>
-              {t('action.back')}
-            </Button>
-            <HomeButton />
-            <h1 className="text-lg sm:text-xl font-bold text-gray-900">{t('grade.pageTitle')}</h1>
-          </div>
-        </div>
-      </header>
+      <AdminHeader title={t('grade.pageTitle')} maxWidth="max-w-5xl" />
 
       <main className="max-w-5xl mx-auto px-4 py-8 sm:px-6 lg:px-8 space-y-6">
         {error && (

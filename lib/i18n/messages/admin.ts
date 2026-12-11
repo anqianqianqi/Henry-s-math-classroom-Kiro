@@ -597,4 +597,17 @@ export const admin = {
   'adminHome.linkRooms': { en: 'Challenge rooms', zh: '挑战房间' },
   'adminHome.linkBundles': { en: 'Book bundles', zh: '书本套装' },
   'adminHome.linkManga': { en: 'Manga studio', zh: '漫画工作室' },
+
+  // ── Shared admin header ──────────────────────────────────
+  'adminHeader.jumpPlaceholder': { en: 'Jump to…  /', zh: '跳转到…  /' },
+  'adminHeader.jumpLabel': { en: 'Jump to another admin tool', zh: '跳转到其他管理工具' },
+  'adminHeader.noMatch': { en: 'No tool matches', zh: '没有匹配的工具' },
+  'adminHeader.closeForm': { en: 'Close form', zh: '收起表单' },
+  'admin.newSchedule': { en: '+ New schedule', zh: '+ 新建计划' },
+  'admin.newTagBtn': { en: '+ New tag', zh: '+ 新建标签' },
+  'shopAdmin.newItem': { en: '+ New item', zh: '+ 新建商品' },
+  'shopAdmin.tabItems': { en: 'Items ({count})', zh: '商品（{count}）' },
+  'shopAdmin.tabHandout': { en: 'To hand out ({count})', zh: '待发放（{count}）' },
+  'shopAdmin.tabPurchases': { en: 'Purchases', zh: '兑换记录' },
+  'shopAdmin.tabBalances': { en: 'Balances', zh: '学生积分' },
 } as const

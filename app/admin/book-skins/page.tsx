@@ -2,13 +2,13 @@
 
 export const dynamic = 'force-dynamic'
 
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import React, { useEffect, useState, useRef } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { HomeButton } from '@/components/ui/HomeButton'
 import { CoverLayoutEditor, DEFAULT_LAYOUT, type CoverLayout } from '@/components/CoverLayoutEditor'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -457,14 +457,7 @@ export default function BookSkinsAdminPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-amber-50 via-white to-yellow-50">
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-gray-200 shadow-sm">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-3">
-          <HomeButton />
-          <span className="text-gray-400">/</span>
-          <h1 className="font-bold text-gray-900">{t('skinAdmin.pageTitle')}</h1>
-          <span className="ml-auto text-xs text-gray-400 bg-gray-100 px-2 py-1 rounded">{t('skinAdmin.adminOnly')}</span>
-        </div>
-      </header>
+      <AdminHeader title={t('skinAdmin.pageTitle')} maxWidth="max-w-5xl" />
 
       <main className="max-w-5xl mx-auto px-4 py-8 space-y-8">
 

@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic'
  *   4. save the plate + placement + animation to challenge_rooms
  */
 
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import { ART_STYLES } from '@/lib/art-styles'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
@@ -515,9 +516,7 @@ export default function ChallengeRoomsAdminPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10">
-      <PageHeader
-        breadcrumbs={[{ label: t('nav.decorations'), href: '/decorations' }, { label: t('roomAdmin.pageTitle') }]}
-      />
+      <AdminHeader title={t('roomAdmin.pageTitle')} maxWidth="max-w-[1800px]" />
 
       {/*
         Wide on purpose. Placing a book and a radio against a painted plate is

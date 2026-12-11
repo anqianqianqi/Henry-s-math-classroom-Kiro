@@ -13,6 +13,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { AdminTeacherHome } from '@/components/admin/AdminTeacherHome'
+import { AdminToolSearch } from '@/components/admin/AdminHeader'
 
 export default function AdminHomePage() {
   const { t } = useLanguage()
@@ -50,7 +51,7 @@ export default function AdminHomePage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <PageHeader breadcrumbs={[{ label: t('adminHome.title') }]} maxWidth="max-w-5xl" />
+      <PageHeader breadcrumbs={[{ label: t('adminHome.title') }]} maxWidth="max-w-5xl" actions={<AdminToolSearch />} />
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <h1 className="text-2xl font-bold text-gray-900">{t('adminHome.title')}</h1>
         <p className="text-gray-500 mt-1 mb-8">{t('adminHome.subtitle')}</p>

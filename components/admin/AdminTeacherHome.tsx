@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
-import type { TranslationKey } from '@/lib/i18n/catalog'
+import { ADMIN_TOOL_GROUPS as TOOL_GROUPS } from '@/lib/admin/tools'
 import { schoolDateOffset } from '@/lib/utils/timezone'
 import { findScheduleGaps, shortDayLabel, type ScheduleGap } from '@/lib/admin/today'
 
@@ -25,42 +25,6 @@ type Count = { state: 'loading' } | { state: 'ok'; value: number } | { state: 'e
 /** How many classes the gaps tile lists before folding the rest into "+N more". */
 const GAP_CLASSES_SHOWN = 4
 
-const TOOL_GROUPS: Array<{ title: TranslationKey; links: Array<{ href: string; label: TranslationKey }> }> = [
-  {
-    title: 'adminHome.groupProblems',
-    links: [
-      { href: '/challenges', label: 'adminHome.linkChallenges' },
-      { href: '/admin/challenge-bank', label: 'adminHome.linkBank' },
-      { href: '/grading', label: 'adminHome.linkGrading' },
-      { href: '/admin/tags', label: 'adminHome.linkTags' },
-      { href: '/admin/generative-templates', label: 'adminHome.linkTemplates' },
-    ],
-  },
-  {
-    title: 'adminHome.groupClasses',
-    links: [
-      { href: '/classes', label: 'adminHome.linkClasses' },
-      { href: '/admin/schedules', label: 'adminHome.linkSchedules' },
-      { href: '/students', label: 'adminHome.linkStudents' },
-      { href: '/join-requests', label: 'adminHome.linkJoinRequests' },
-    ],
-  },
-  {
-    title: 'adminHome.groupStore',
-    links: [
-      { href: '/admin/shop', label: 'adminHome.linkShop' },
-    ],
-  },
-  {
-    title: 'adminHome.groupLooks',
-    links: [
-      { href: '/admin/book-skins', label: 'adminHome.linkBookSkins' },
-      { href: '/admin/challenge-rooms', label: 'adminHome.linkRooms' },
-      { href: '/admin/book-bundles', label: 'adminHome.linkBundles' },
-      { href: '/admin/manga-studio', label: 'adminHome.linkManga' },
-    ],
-  },
-]
 
 export function AdminTeacherHome() {
   const { t, language } = useLanguage()
@@ -181,7 +145,7 @@ export function AdminTeacherHome() {
               onRetry={loadHandIns}
             />
             <CountTile
-              href="/admin/shop"
+              href="/admin/shop?tab=handout"
               title={t('adminHome.orders')}
               hint={t('adminHome.ordersHint')}
               count={orders}

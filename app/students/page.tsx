@@ -2,13 +2,13 @@
 
 export const dynamic = 'force-dynamic'
 
+import { AdminHeader } from '@/components/admin/AdminHeader'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { PageHeader } from '@/components/ui/PageHeader'
 
 interface UserEntry {
   id: string
@@ -259,8 +259,8 @@ export default function StudentsPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-accent-blue/10">
-      <PageHeader
-        breadcrumbs={[{ label: t('students.pageTitle') }]}
+      <AdminHeader
+        title={t('students.pageTitle')}
         actions={
           <div className="flex items-center gap-2">
             <button
