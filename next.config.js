@@ -42,11 +42,21 @@ function supabaseProxyRewrites() {
   // Same host on both sides means there is nothing to proxy.
   if (proxyHost === new URL(directUrl).host) return []
 
+  const destination = directUrl.replace(/\/$/, '')
   return [
     {
       source: '/:path*',
       has: [{ type: 'host', value: proxyHost }],
-      destination: `${directUrl.replace(/\/$/, '')}/:path*`,
+      destination: `${destination}/:path*`,
+    },
+    // The same pass-through on the site's own origin. China Mobile cannot reach
+    // the address Vercel's DNS hands the subdomain above, but it can always
+    // reach the origin a page came from, so the browser client sends its
+    // requests here (lib/supabase/client.ts) and stored URLs point here
+    // (lib/supabase/publicUrl.ts). Keep '/sb' in step with SAME_ORIGIN_PREFIX.
+    {
+      source: '/sb/:path*',
+      destination: `${destination}/:path*`,
     },
   ]
 }
