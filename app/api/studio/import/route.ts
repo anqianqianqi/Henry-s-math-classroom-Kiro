@@ -19,9 +19,14 @@
  *   revision   the caller's content hash, stored on the row so a later sync
  *              can tell whether the row is current
  *   title, maxPoints, extraTagIds   optional overrides
+ *   assign     [{ classId, date }]: also publish the problem to these classes,
+ *              on a YYYY-MM-DD date or "next" for the class's next session.
+ *              See lib/studio/assign.ts.
  *
  * POST response: 201 on insert, 200 on update, both with
  *   { id, created, imageUrl, tagIds, skippedTags }
+ *   plus { assigned, assignErrors } when assign was sent. A failed assignment
+ *   does not undo the import.
  *
  * GET ?basename=<output_basename>   rows imported from that snapshot name
  * GET                               every row that came from a snapshot
@@ -37,6 +42,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { HenryProblemError, parseHenryProblem, parseHenryProblemValue } from '@/lib/henryproblem'
 import { BankImportError, importProblemToBank, type BankImportImage } from '@/lib/challenges/bank'
 import { UUID, authenticateStudio, studioFail, studioJson, studioPreflight } from '@/lib/studio/auth'
+import { assignImported, parseAssignTargets } from '@/lib/studio/assign'
 
 /** Keeps the whole request under Vercel's body limit, base64 overhead included. */
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024
@@ -87,6 +93,9 @@ export async function POST(req: NextRequest) {
     image = { bytes: new Uint8Array(bytes), contentType }
   }
 
+  const targets = parseAssignTargets(body.assign)
+  if (typeof targets === 'string') return studioFail(targets, 400)
+
   const bankId = typeof body.bankId === 'string' && body.bankId ? body.bankId : null
   if (bankId && !UUID.test(bankId)) return studioFail('bankId is not a valid id.', 400)
 
@@ -108,7 +117,9 @@ export async function POST(req: NextRequest) {
         ? body.extraTagIds.filter((v: unknown): v is string => typeof v === 'string')
         : [],
     })
-    return studioJson(result, result.created ? 201 : 200)
+    if (targets.length === 0) return studioJson(result, result.created ? 201 : 200)
+    const assignment = await assignImported(auth.supabase, auth.userId, result.id, targets)
+    return studioJson({ ...result, ...assignment }, result.created ? 201 : 200)
   } catch (err) {
     if (err instanceof BankImportError) return studioFail(err.message, 400)
     console.error('[studio/import]', err)

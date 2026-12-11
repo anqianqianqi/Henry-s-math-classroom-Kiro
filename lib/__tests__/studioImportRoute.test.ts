@@ -343,3 +343,78 @@ describe('cross-origin calls', () => {
     expect(refused.headers.get('access-control-allow-origin')).toBe('*')
   })
 })
+
+describe('assigning while importing', () => {
+  const CLASS_A = 'aaaaaaaa-1111-4111-8111-111111111111'
+  const CLASS_B = 'bbbbbbbb-2222-4222-8222-222222222222'
+
+  it('publishes the new problem to each class, as the key\'s teacher', async () => {
+    const { POST } = await load(
+      { tags: TAGS, rows: { class_occurrences: [{ occurrence_date: '2026-12-15' }] } },
+      KEYED,
+    )
+
+    const res = await POST(post({
+      snapshot: studioSnapshot(),
+      assign: [{ classId: CLASS_A, date: 'next' }, { classId: CLASS_B, date: '2026-12-20' }],
+    }, 'k-secret'))
+
+    expect(res.status).toBe(201)
+    const body = await res.json()
+    expect(body.assigned).toEqual([
+      { classId: CLASS_A, date: '2026-12-15', challengeId: 'rpc-publish_bank_problem-1' },
+      { classId: CLASS_B, date: '2026-12-20', challengeId: 'rpc-publish_bank_problem-2' },
+    ])
+    expect(body.assignErrors).toEqual([])
+    expect(fake.rpcCalls[0]).toEqual({
+      name: 'publish_bank_problem',
+      args: {
+        p_bank_id: body.id, p_date: '2026-12-15', p_class_ids: [CLASS_A], p_student_ids: [],
+        p_replace_previous: true, p_as_user: TEACHER,
+      },
+    })
+    const next = fake.calls.find(c => c.table === 'class_occurrences')!
+    expect(next.filters).toContainEqual(['class_id', 'eq', CLASS_A])
+    expect(next.filters).toContainEqual(['status', 'neq', 'cancelled'])
+  })
+
+  it('keeps the import and explains when a class has no upcoming session', async () => {
+    const { POST } = await load({ tags: TAGS })
+
+    const res = await POST(post({ snapshot: studioSnapshot(), assign: [{ classId: CLASS_A, date: 'next' }] }))
+
+    expect(res.status).toBe(201)
+    const body = await res.json()
+    expect(body.assigned).toEqual([])
+    expect(body.assignErrors).toEqual([{ classId: CLASS_A, error: 'This class has no upcoming session on the calendar.' }])
+    expect(fake.rpcCalls).toEqual([])
+  })
+
+  it('reports a failed assignment without failing the upload', async () => {
+    const { POST } = await load({
+      tags: TAGS,
+      rpc: { publish_bank_problem: { data: null, error: { code: '42501', message: 'permission denied' } } },
+    })
+
+    const res = await POST(post({ snapshot: studioSnapshot(), assign: [{ classId: CLASS_A, date: '2026-12-20' }] }))
+
+    expect(res.status).toBe(201)
+    expect((await res.json()).assignErrors).toEqual([{ classId: CLASS_A, error: 'permission denied' }])
+  })
+
+  it('rejects a malformed assign list before importing anything', async () => {
+    const { POST } = await load({ tags: TAGS })
+
+    for (const assign of [{ classId: CLASS_A }, [{ classId: 'nope' }], [{ classId: CLASS_A, date: '12/20' }]]) {
+      const res = await POST(post({ snapshot: studioSnapshot(), assign }))
+      expect(res.status).toBe(400)
+    }
+    expect(fake.calls.find(c => c.table === 'challenge_bank')).toBeUndefined()
+  })
+
+  it('leaves the reply as it was when nothing is assigned', async () => {
+    const { POST } = await load({ tags: TAGS })
+    const body = await (await POST(post({ snapshot: studioSnapshot() }))).json()
+    expect(body).not.toHaveProperty('assigned')
+  })
+})

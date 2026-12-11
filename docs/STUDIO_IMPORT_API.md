@@ -60,6 +60,7 @@ the same parser the website's own importer uses. The reply:
 | `title` | Overrides the snapshot's title. |
 | `maxPoints` | Overrides the snapshot's score, as a whole number. |
 | `extraTagIds` | Tag ids to add on top of the snapshot's own tags. |
+| `assign` | `[{ "classId": "…", "date": "next" }]`: also publish the problem to these classes. `date` is `YYYY-MM-DD` or `"next"`, the class's next session that is not cancelled. Sending a problem again moves its assignment instead of adding a second one. The reply then carries `assigned` (`classId`, `date`, `challengeId`) and `assignErrors` (`classId`, `error`); a failed assignment never undoes the import. |
 
 ### The diagram rule
 
@@ -80,6 +81,16 @@ Authorization: Bearer <key>
 returns `{ "items": [ { "id", "title", "sourceBasename", "sourceRevision", "imageUrl", "updatedAt" } ] }`
 for rows whose snapshot had that `output_basename`. Without `basename` it lists
 every row that came from a snapshot, newest first, up to a thousand.
+
+## Classes to assign to
+
+```http
+GET /api/studio/classes
+Authorization: Bearer <key>
+```
+
+returns `{ "today", "classes": [ { "id", "name", "location", "sessions": [ { "id", "date", "start", "end", "number", "status" } ] } ] }`:
+active classes, each with up to eight upcoming sessions. Use it to fill an "Assign to" picker.
 
 ## 4. The one-click button
 
