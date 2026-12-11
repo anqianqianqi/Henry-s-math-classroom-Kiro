@@ -28,10 +28,15 @@ export function sameOriginBase(
   const site = siteOriginFor(browserUrl)
   if (!site) return null
   const siteHost = new URL(site).hostname
-  // Only on our own domain. Preview deployments on vercel.app keep using the
-  // subdomain, as before. The phone app loads the live domain, so it gets this.
-  if (location.hostname !== siteHost && location.hostname !== `www.${siteHost}`) return null
-  return location.origin
+  // Our own domain. The phone app loads the live domain, so it gets this too.
+  if (location.hostname === siteHost || location.hostname === `www.${siteHost}`) return location.origin
+  // Vercel preview deployments as well, so a preview behaves like the live
+  // site and a change can be tried from China before it ships. Every build
+  // that has the browser URL also has the /sb rewrite (next.config.js), so the
+  // path exists wherever this is on.
+  if (location.hostname.endsWith('.vercel.app')) return location.origin
+  // Localhost and anything else keep using the subdomain, as before.
+  return null
 }
 
 function sameOriginFetch(base: string): typeof fetch {
