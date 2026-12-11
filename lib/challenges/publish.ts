@@ -22,6 +22,12 @@ export interface PublishBankProblem {
   studentIds?: string[]
   /** Retire older copies of this bank problem already given to these classes. */
   replacePrevious?: boolean
+  /**
+   * The teacher to act as. Only for a service-role client (Problem Studio's
+   * import key), which has no signed-in user; the database ignores it for
+   * anyone else.
+   */
+  asUser?: string
 }
 
 export class PublishError extends Error {}
@@ -51,6 +57,7 @@ export async function publishBankProblem(
     p_class_ids: input.classIds ?? [],
     p_student_ids: input.studentIds ?? [],
     p_replace_previous: input.replacePrevious ?? false,
+    ...(input.asUser ? { p_as_user: input.asUser } : {}),
   })
   if (!error && typeof data === 'string') return data
   if (!isMissingFunction(error)) throw new PublishError(readable(error))
@@ -74,8 +81,13 @@ async function publishStepByStep(
   supabase: SupabaseClient<any, any, any>,
   input: PublishBankProblem
 ): Promise<string> {
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new PublishError('Your sign-in expired. Sign in again and retry.')
+  let userId = input.asUser
+  if (!userId) {
+    const { data: { user } } = await supabase.auth.getUser()
+    userId = user?.id
+  }
+  if (!userId) throw new PublishError('Your sign-in expired. Sign in again and retry.')
+  const user = { id: userId }
 
   const { data: bank, error: bankError } = await supabase
     .from('challenge_bank')

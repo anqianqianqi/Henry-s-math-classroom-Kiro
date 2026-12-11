@@ -44,6 +44,8 @@ export interface FakeOptions {
   rows?: Record<string, any[]>
   /** Make a write on a table fail: { challenge_submissions: { update: 'message' } }. */
   failures?: Record<string, Partial<Record<'select' | 'insert' | 'update', string>>>
+  /** Answers for supabase.rpc(name), by function name. Default: data 'rpc-<name>-<n>'. */
+  rpc?: Record<string, { data: any; error: any }>
 }
 
 export function fakeSupabase(opts: FakeOptions = {}) {
@@ -133,6 +135,14 @@ export function fakeSupabase(opts: FakeOptions = {}) {
         call.filters.push([column, 'in', values])
         return builder
       },
+      gte(column: string, value: unknown) {
+        call.filters.push([column, 'gte', value])
+        return builder
+      },
+      neq(column: string, value: unknown) {
+        call.filters.push([column, 'neq', value])
+        return builder
+      },
       order() {
         return builder
       },
@@ -154,9 +164,19 @@ export function fakeSupabase(opts: FakeOptions = {}) {
     return builder
   }
 
+  const rpcCalls: Array<{ name: string; args: any }> = []
+  let rpcSeq = 0
+
   const client = {
     calls,
     uploads,
+    rpcCalls,
+    async rpc(name: string, args: any) {
+      rpcCalls.push({ name, args })
+      if (opts.rpc?.[name]) return opts.rpc[name]
+      rpcSeq += 1
+      return { data: `rpc-${name}-${rpcSeq}`, error: null }
+    },
     auth: {
       async getUser(token?: string) {
         const known = opts.user === undefined ? { id: 'teacher-1' } : opts.user
