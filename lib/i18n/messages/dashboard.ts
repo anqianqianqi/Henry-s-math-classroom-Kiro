@@ -119,6 +119,11 @@ export const dashboard = {
   'dash.weekProgress': { en: 'This week: {done} of {set} handed in', zh: '本周：已交 {done}/{set}' },
   'dash.weekNone': { en: 'Nothing set yet this week', zh: '本周还没有布置题目' },
   'dash.streak': { en: '🔥 {days}-day streak', zh: '🔥 连续 {days} 天' },
+  'dash.showMonth': { en: 'Month', zh: '月视图' },
+  'dash.showWeek': { en: 'This week', zh: '本周' },
+  'dash.teacherSays': { en: 'Teacher: “{note}”', zh: '老师：“{note}”' },
+  'dash.caughtUp': { en: '🎉 All caught up for today. Great work!', zh: '🎉 今天的题都交完了，真棒！' },
+  'dash.petCheer': { en: 'Yay, all done! ♪', zh: '耶，都做完啦！♪' },
   'dash.todoPractice': { en: 'More problems', zh: '更多题目' },
 
   // ── Card sections and what each card is for ──────────────

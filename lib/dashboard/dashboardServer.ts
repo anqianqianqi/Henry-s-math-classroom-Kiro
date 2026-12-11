@@ -15,7 +15,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { schoolDateString } from '@/lib/utils/timezone'
-import { buildTodo, buildWeek, TODO_LOOKBACK_DAYS, type TodoItem, type WeekSummary } from '@/lib/dashboard/todo'
+import { buildTodo, buildWeek, commentPreview, TODO_LOOKBACK_DAYS, type TodoItem, type WeekSummary } from '@/lib/dashboard/todo'
 
 type Db = SupabaseClient<any>
 type Row = Record<string, any>
@@ -276,11 +276,33 @@ async function loadStudentTodo(db: Db, userId: string, assignedIds: string[]): P
     const rows = (problems || []) as Row[]
     if (rows.length === 0) return { todo: [], week: null }
     const { data: subs } = await db
-      .from('challenge_submissions').select('challenge_id, points')
+      .from('challenge_submissions').select('id, challenge_id, points')
       .eq('user_id', userId).in('challenge_id', rows.map(r => r.id))
     const marks: Record<string, number | null> = {}
-    for (const s of (subs || []) as Row[]) marks[s.challenge_id] = s.points ?? null
-    return { todo: buildTodo(rows as any, marks, today), week: buildWeek(rows as any, marks, today) }
+    const submissionOf: Record<string, string> = {}
+    for (const s of (subs || []) as Row[]) {
+      marks[s.challenge_id] = s.points ?? null
+      if (s.id) submissionOf[s.challenge_id] = s.id
+    }
+    const todo = buildTodo(rows as any, marks, today)
+
+    // The newest comment by someone else (the teacher) on each Fix row.
+    const fixSubs = todo.filter(i => i.kind === 'fix' && submissionOf[i.id]).map(i => submissionOf[i.id])
+    if (fixSubs.length > 0) {
+      const { data: comments } = await db
+        .from('submission_comments').select('submission_id, content, created_at')
+        .in('submission_id', fixSubs).neq('user_id', userId)
+        .order('created_at', { ascending: false })
+      const newest: Record<string, string> = {}
+      for (const c of (comments || []) as Row[]) {
+        if (!newest[c.submission_id] && c.content) newest[c.submission_id] = c.content
+      }
+      for (const item of todo) {
+        const note = item.kind === 'fix' ? commentPreview(newest[submissionOf[item.id]]) : undefined
+        if (note) item.note = note
+      }
+    }
+    return { todo, week: buildWeek(rows as any, marks, today) }
   } catch {
     // The list is a convenience: the calendar still shows everything.
     return { todo: [], week: null }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTodo, buildWeek, TODO_LIMIT } from '../todo'
+import { buildTodo, buildWeek, commentPreview, TODO_LIMIT } from '../todo'
 
 const today = '2026-12-11'
 const p = (id: string, date: string, max: number | null = 10) => ({ id, title: id.toUpperCase(), challenge_date: date, max_points: max })
@@ -44,5 +44,16 @@ describe('buildWeek', () => {
       today,
     )
     expect(week).toEqual({ set: 3, handedIn: 2, fullMarks: 1 })
+  })
+})
+
+describe('commentPreview', () => {
+  it('takes the first non-empty line, without tags', () => {
+    expect(commentPreview('\n<p>Check step 2 — the sign flips.</p>\nThen redo 3.')).toBe('Check step 2 — the sign flips.')
+  })
+  it('shortens long lines and skips empty comments', () => {
+    expect(commentPreview('a'.repeat(200), 10)).toBe('aaaaaaaaa…')
+    expect(commentPreview('  ')).toBeUndefined()
+    expect(commentPreview(null)).toBeUndefined()
   })
 })

@@ -260,6 +260,7 @@ export function WelcomeCard({
           palette={palette}
           viewerTimezone={viewerTimezone}
           onProblemClick={onOpenProblem}
+          startInWeek={Boolean(leftSlot)}
           onDayClick={onDayClick}
           headerAction={(onOpenAssignment || onOpenProblemSet || onOpenSolutions) && (
             /* Both authoring buttons share the calendar's one header slot. */

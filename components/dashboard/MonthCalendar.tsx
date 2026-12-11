@@ -29,7 +29,7 @@
  *          otherwise have. None of the student status applies to them.
  */
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import type { TranslationKey } from '@/lib/i18n/catalog'
 import { zoneLabel } from '@/lib/utils/timezone'
@@ -129,6 +129,12 @@ export interface MonthCalendarProps {
    */
   onProblemClick?: (problemId: string) => void
   /**
+   * Start on this week's row alone, with a button for the whole month. The
+   * student home uses it: a month of mostly empty cells was the largest thing
+   * on the page and pushed Do next out of focus.
+   */
+  startInWeek?: boolean
+  /**
    * The zone every time on this calendar has been converted into — the
    * reader's own.
    *
@@ -202,9 +208,10 @@ function endOfWeek(today: string): string {
 
 export function MonthCalendar({
   month, onMonthChange, days, today, isTeacher, palette, onDayClick, headerAction,
-  viewerTimezone, onProblemClick,
+  viewerTimezone, onProblemClick, startInWeek = false,
 }: MonthCalendarProps) {
   const { t, language } = useLanguage()
+  const [weekView, setWeekView] = useState(startInWeek)
 
   const year = month.getFullYear()
   const monthIndex = month.getMonth()
@@ -256,6 +263,18 @@ export function MonthCalendar({
 
   const step = (by: number) => onMonthChange(new Date(year, monthIndex + by, 1))
 
+  // This week is the row holding today. Only meaningful on the current month,
+  // so switching to the week also brings the calendar back to it.
+  const todayRow = Math.floor(cells.findIndex(c => c.date === today) / 7)
+  const inWeek = weekView && todayRow >= 0
+  const shownCells = inWeek ? cells.slice(todayRow * 7, todayRow * 7 + 7) : cells
+  function toggleWeek() {
+    if (!weekView && !atLatest) {
+      onMonthChange(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 1))
+    }
+    setWeekView(v => !v)
+  }
+
   const dowKeys = ['day.sunday', 'day.monday', 'day.tuesday', 'day.wednesday',
     'day.thursday', 'day.friday', 'day.saturday'] as const
 
@@ -277,6 +296,18 @@ export function MonthCalendar({
         <span className="flex-1 font-semibold" style={{ fontFamily: 'Georgia, serif', color: palette.ink }}>
           {heading}
         </span>
+        {startInWeek && (
+          <button
+            type="button"
+            onClick={toggleWeek}
+            className="text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap"
+            style={navStyle}
+          >
+            {inWeek ? t('dash.showMonth') : t('dash.showWeek')}
+          </button>
+        )}
+        {!inWeek && (
+          <>
         <button
           type="button"
           onClick={() => step(-1)}
@@ -296,6 +327,8 @@ export function MonthCalendar({
         >
           ›
         </button>
+          </>
+        )}
         {headerAction}
       </div>
 
@@ -322,7 +355,7 @@ export function MonthCalendar({
       </div>
 
       <div className="grid grid-cols-7 gap-[3px]">
-        {cells.map(cell => {
+        {shownCells.map(cell => {
           if (!cell.date) {
             return (
               <div key={cell.key} className="rounded-md border px-1 py-0.5 min-h-[68px] opacity-30"

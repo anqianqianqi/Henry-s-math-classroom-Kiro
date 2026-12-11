@@ -52,6 +52,8 @@ interface Row {
   label: string
   detail?: string | null
   title: string
+  /** The teacher's words, quoted under the title. */
+  note?: string
   action: string
   onClick: () => void
 }
@@ -78,6 +80,7 @@ export function DoNextList({
           ? t('dash.todoLateDate', { date: shortDate(item.challenge_date) })
           : null,
       title: item.title,
+      note: item.note,
       action: item.kind === 'fix' ? t('dash.todoFix') : t('dash.todoStart'),
       onClick: () => onOpenProblem(item.id),
     })),
@@ -153,7 +156,13 @@ export function DoNextList({
               {t('dash.nextUp')} · <span aria-hidden="true">{hero.mark} </span>{hero.label}
               {hero.detail && <span className="normal-case tracking-normal font-normal"> · {hero.detail}</span>}
             </span>
-            <span className="block font-semibold text-lg leading-snug mb-3" style={{ color: palette.ink }}>{hero.title}</span>
+            <span className="block font-semibold text-lg leading-snug" style={{ color: palette.ink }}>{hero.title}</span>
+            {hero.note && (
+              <span className="block text-sm italic mt-1" style={{ color: palette.ink2 }}>
+                {t('dash.teacherSays', { note: hero.note })}
+              </span>
+            )}
+            <span className="block mb-3" />
             <span className="inline-block text-sm font-bold px-5 py-2 rounded-full"
               style={{ background: palette.doneInk, color: palette.chipDone }}>
               {hero.action} →
@@ -177,6 +186,11 @@ export function DoNextList({
                         {r.label}{r.detail && <span className="normal-case tracking-normal font-normal"> · {r.detail}</span>}
                       </span>
                       <span className="block font-semibold text-sm truncate" style={{ color: palette.ink }}>{r.title}</span>
+                      {r.note && (
+                        <span className="block text-xs italic truncate" style={{ color: palette.ink2 }}>
+                          {t('dash.teacherSays', { note: r.note })}
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 text-[11px] font-semibold" style={{ color: palette.ink2 }}>{r.action} →</span>
                   </button>

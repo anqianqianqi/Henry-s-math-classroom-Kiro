@@ -27,6 +27,8 @@ export interface TodoItem {
   /** Fix rows only: the mark given and out of how many. */
   points?: number
   maxPoints?: number
+  /** Fix rows only: the start of the teacher's newest comment, so the fix looks doable before opening. */
+  note?: string
 }
 
 export interface TodoProblem {
@@ -97,4 +99,13 @@ export function buildWeek(
     if (problemStatus({ submitted, points: submitted ? marks[p.id] : null, maxPoints: p.max_points }) === 'done') week.fullMarks++
   }
   return week
+}
+
+/** The first line of a comment, plain and short enough for one row. */
+export function commentPreview(content: string | null | undefined, max = 90): string | undefined {
+  if (!content) return undefined
+  const line = content.replace(/<[^>]*>/g, ' ').split(/\r?\n/).map(l => l.trim()).find(Boolean)
+  if (!line) return undefined
+  const plain = line.replace(/\s+/g, ' ')
+  return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain
 }

@@ -22,6 +22,7 @@ import { DaySessionsModal } from '@/components/dashboard/DaySessionsModal'
 import { ProblemSetModal } from '@/components/dashboard/ProblemSetModal'
 import { DoNextList } from '@/components/dashboard/DoNextList'
 import { HomeGuide } from '@/components/dashboard/HomeGuide'
+import { CaughtUpCelebration } from '@/components/dashboard/CaughtUpCelebration'
 import type { TodoItem, WeekSummary } from '@/lib/dashboard/todo'
 import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
 import type { DashboardData, MonthRaw } from '@/lib/dashboard/dashboardServer'
@@ -80,6 +81,7 @@ export default function DashboardPage() {
   /** Students only: the Do next list, ordered on the server (lib/dashboard/todo.ts). */
   const [todo, setTodo] = useState<TodoItem[]>([])
   const [week, setWeek] = useState<WeekSummary | null>(null)
+  const [celebrate, setCelebrate] = useState(false)
 
   /*
     ── The welcome card's calendar ─────────────────────────────
@@ -303,6 +305,31 @@ export default function DashboardPage() {
     return () => { cancelled = true }
   }, [petRoomBgUrl])
 
+  /*
+    ── All caught up ───────────────────────────────────────────
+    Everything set today is handed in and nothing is waiting to be fixed:
+    confetti, a note, and the pet cheers. Once a day, remembered in this
+    browser, so it is a reward and not wallpaper.
+  */
+  useEffect(() => {
+    if (loading || isTeacher || isAdmin) return
+    const todays = todayChallenges.filter(c => c.challenge_date === schoolToday)
+    if (todays.length === 0 || todays.some(c => !c.submitted)) return
+    if (todo.some(i => i.kind === 'fix' || i.kind === 'today')) return
+    const key = `caught_up_${schoolToday}`
+    try {
+      if (localStorage.getItem(key)) return
+      localStorage.setItem(key, '1')
+    } catch (_) { return }
+    setCelebrate(true)
+    // After the pet has had a moment to load its status.
+    const id = setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('didi-pet-cheer', { detail: { message: t('dash.petCheer') } }))
+    }, 1200)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, todayChallenges, todo])
+
   if (loadError) {
     return <PageError onRetry={retryLoad} />
   }
@@ -350,6 +377,7 @@ export default function DashboardPage() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+        {celebrate && <CaughtUpCelebration message={t('dash.caughtUp')} onDone={() => setCelebrate(false)} />}
         {/* The welcome card.
 
             Its markup lives in components/dashboard/WelcomeCard, which is also
