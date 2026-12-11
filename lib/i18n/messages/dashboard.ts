@@ -97,4 +97,43 @@ export const dashboard = {
   'dash.paletteDusk': { en: 'Dusk', zh: '黄昏' },
   'dash.paletteSea': { en: 'Sea', zh: '浅海' },
   'dash.paletteRose': { en: 'Ash rose', zh: '灰玫瑰' },
+
+  // ── Do next (student home) ───────────────────────────────
+  'dash.doNext': { en: 'Do next', zh: '接下来做' },
+  'dash.doNextHint': {
+    en: 'Work from the top: fix marked work first, then today, then anything you missed.',
+    zh: '从上往下做：先改被扣分的题，再做今天的题，最后补做漏掉的题。',
+  },
+  'dash.todoFix': { en: 'Fix', zh: '订正' },
+  'dash.todoFixMark': { en: 'Got {points}/{max} · read the comment', zh: '得分 {points}/{max} · 看评语' },
+  'dash.todoToday': { en: 'Today', zh: '今天' },
+  'dash.todoLate': { en: 'Missed', zh: '漏做' },
+  'dash.todoLateDate': { en: 'Set {date}', zh: '{date} 布置' },
+  'dash.todoStart': { en: 'Start', zh: '开始' },
+  'dash.todoOpen': { en: 'Open', zh: '打开' },
+  'dash.todoBubbles': { en: '{count} of your questions waiting for answers', zh: '你有 {count} 个问题在等回答' },
+  'dash.todoAllDone': { en: 'All caught up!', zh: '全部完成了！' },
+  'dash.todoAllDoneHint': { en: 'Nothing due. Try an extra problem or help someone in the Bubble Room.', zh: '没有要交的题。可以多做一道题，或者去泡泡问答室帮帮同学。' },
+  'dash.todoPractice': { en: 'More problems', zh: '更多题目' },
+
+  // ── Card sections and what each card is for ──────────────
+  'dash.sectionLearn': { en: 'Learn', zh: '学习' },
+  'dash.sectionProgress': { en: 'My progress', zh: '我的进度' },
+  'dash.sectionRewards': { en: 'Rewards & pet', zh: '奖励和宠物' },
+  'dash.purposeChallenges': { en: 'Every problem your teacher has set you', zh: '老师布置给你的所有题目' },
+  'dash.purposeClasses': { en: 'Your classes, materials and homework', zh: '你的班级、资料和作业' },
+  'dash.purposeExplore': { en: 'Find and join more classes', zh: '查找并加入更多班级' },
+  'dash.purposeBubble': { en: 'Ask a question, or answer one to earn TA points', zh: '提问，或回答别人的问题赚助教积分' },
+  'dash.purposeScore': { en: 'Points from problems and from helping others', zh: '做题和帮助同学获得的积分' },
+  'dash.purposeShop': { en: 'Spend your points on prizes', zh: '用积分兑换奖品' },
+  'dash.purposeDecorations': { en: 'Dress up your book and your pet room', zh: '装扮你的书和宠物房间' },
+  'dash.purposePet': { en: 'Your pet lives here. Decorate its room in Decorations.', zh: '你的宠物住在这里，可以在“装饰”里布置房间。' },
+
+  // ── The page guide ───────────────────────────────────────
+  'dash.guideButton': { en: 'How this page works', zh: '页面使用说明' },
+  'dash.guideTitle': { en: 'How your home page works', zh: '主页怎么用' },
+  'dash.guideDoNext': { en: 'Your to-do list. Start at the top and work down.', zh: '你的待办清单，从上往下做。' },
+  'dash.guideCalendar': { en: 'Your classes and problems by day. Coloured marks show what is done.', zh: '按日期显示你的课和题目，颜色标记表示完成情况。' },
+  'dash.guideProgress': { en: 'How you are doing in each topic, and where to practise more.', zh: '你在每个主题上的表现，以及需要多练习的地方。' },
+  'dash.guideClose': { en: 'Got it', zh: '知道了' },
 } as const

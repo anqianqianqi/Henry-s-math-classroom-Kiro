@@ -20,6 +20,9 @@ import type { CalendarDay } from '@/components/dashboard/MonthCalendar'
 import { ClassAssignmentModal } from '@/components/dashboard/ClassAssignmentModal'
 import { DaySessionsModal } from '@/components/dashboard/DaySessionsModal'
 import { ProblemSetModal } from '@/components/dashboard/ProblemSetModal'
+import { DoNextList } from '@/components/dashboard/DoNextList'
+import { HomeGuide } from '@/components/dashboard/HomeGuide'
+import type { TodoItem } from '@/lib/dashboard/todo'
 import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
 import type { DashboardData, MonthRaw } from '@/lib/dashboard/dashboardServer'
 import { buildCalendarDays, computeDayStreak, monthRange, welcomeChallenges } from '@/lib/dashboard/clientViews'
@@ -91,7 +94,6 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [isTeacher, setIsTeacher] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
-  const [ungradedCount, setUngradedCount] = useState(0)
   const [stats, setStats] = useState({
     classesCount: 0,
     challengesCount: 0,
@@ -116,6 +118,8 @@ export default function DashboardPage() {
    * Counted on the server with the rest of the page (dashboardServer.ts).
    */
   const [openBubbles, setOpenBubbles] = useState(0)
+  /** Students only: the Do next list, ordered on the server (lib/dashboard/todo.ts). */
+  const [todo, setTodo] = useState<TodoItem[]>([])
 
   /*
     ── The welcome card's calendar ─────────────────────────────
@@ -224,6 +228,7 @@ export default function DashboardPage() {
           setStats({ ...data.stats, dayStreak: computeDayStreak(data.submissionTimes) })
         }
         setOpenBubbles(data.openBubbles)
+        setTodo(data.todo ?? [])
         if (data.petRoom) {
           setPetRoomBgUrl(data.petRoom.bgUrl)
           setPetRoomFrameUrl(data.petRoom.frameUrl)
@@ -428,6 +433,30 @@ export default function DashboardPage() {
           /* Students only: RLS lets a submission be written for the signed-in
              user and nobody else, so a teacher has nothing to hand in. */
           onOpenSolutions={isTeacher ? undefined : () => router.push('/solutions')}
+          /* A student's left column is their Do next list: one ordered answer
+             to "what should I work on?". A teacher keeps the problem list. */
+          leftSlot={isTeacher || isAdmin ? undefined : (
+            <DoNextList
+              items={todo}
+              /* Teacher comments the student has not opened yet, on work the
+                 list does not already carry (a full-mark problem can still
+                 have a note). Opening one marks it read, as the old list did. */
+              newComments={todayChallenges
+                .filter(c => c.hasNewTeacherComment && !todo.some(x => x.id === c.id))
+                .map(c => ({ id: c.id, title: c.title, submissionId: c.submissionId }))}
+              onOpenComment={c => {
+                if (c.submissionId) {
+                  try { localStorage.setItem(`comment_seen_${c.submissionId}`, new Date().toISOString()) } catch (_) {}
+                }
+                router.push(`/challenges/${c.id}`)
+              }}
+              openBubbles={openBubbles}
+              palette={palette}
+              onOpenProblem={id => router.push(`/challenges/${id}`)}
+              onOpenBubbles={() => router.push('/bubble-room')}
+              onMoreProblems={() => router.push('/challenges')}
+            />
+          )}
         />
 
         {/*
@@ -480,92 +509,140 @@ export default function DashboardPage() {
           <div className="mb-8"><AdminTeacherHome /></div>
         ) : (
         <>
-        {/* Stats Cards.
+        {/*
+          ── The student home, below the welcome card ──────────────
+          Do next and the calendar are in the welcome card above. Then, in the
+          order a student needs them: the cards for learning, how they are
+          doing, and last the rewards beside their pet. Every card says what
+          it is for under its name (shown on hover with a mouse, always on a
+          touch screen), and the guide button lists them all in one place.
+        */}
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-sm font-bold uppercase tracking-widest text-gray-500">{t('dash.sectionLearn')}</h2>
+          <HomeGuide paletteId={paletteId} />
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 auto-rows-fr mb-8">
+            <Card
+              surfaceImage={cardArt('challenges')}
+              surfaceFrame={cardFrame('challenges')}
+              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+              onClick={() => router.push('/challenges')}
+            >
+              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                <TileHead items={[{ icon: 'challenges', value: stats.challengesCount, alt: t('nav.challenges') }]} palette={paletteId} />
+                <div className="text-lg font-bold text-gray-900">{t('nav.challenges')}</div>
+                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeChallenges')}</div>
+              </Card.Body>
+            </Card>
+            <Card
+              surfaceImage={cardArt('classes')}
+              surfaceFrame={cardFrame('classes')}
+              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+              onClick={() => router.push('/classes')}
+            >
+              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                <TileHead items={[{ icon: 'classes', value: stats.classesCount, alt: t('nav.classes') }]} palette={paletteId} />
+                <div className="text-lg font-bold text-gray-900">{t('nav.classes')}</div>
+                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeClasses')}</div>
+              </Card.Body>
+            </Card>
+            <Card
+              surfaceImage={cardArt('bubble-room')}
+              surfaceFrame={cardFrame('bubble-room')}
+              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+              onClick={() => router.push('/bubble-room')}
+            >
+              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                <TileHead items={[{ icon: 'bubble-room', value: openBubbles > 0 ? openBubbles : undefined, alt: t('nav.bubbleRoom') }]} palette={paletteId} />
+                <div className="text-lg font-bold text-gray-900">{t('nav.bubbleRoom')}</div>
+                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeBubble')}</div>
+              </Card.Body>
+            </Card>
+            <Card
+              surfaceImage={cardArt('explore')}
+              surfaceFrame={cardFrame('explore')}
+              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+              onClick={() => router.push('/classes/explore')}
+            >
+              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                <TileHead items={[{ icon: 'explore', alt: t('dash.explore') }]} palette={paletteId} />
+                <div className="text-lg font-bold text-gray-900">{t('dash.explore')}</div>
+                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeExplore')}</div>
+              </Card.Body>
+            </Card>
+        </div>
 
-            The pet room is one of them now — a 2×2 block with the day's tiles
-            above it, the reader's own numbers down its right, and navigation
-            beneath, so it is surrounded rather than parked beside the greeting.
+        {user && (
+          <section className="mb-8">
+            <h2 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-3">{t('dash.sectionProgress')}</h2>
+            <StudyCurveSection userId={user.id} />
+          </section>
+        )}
 
-            The order below is one sequence for both roles, which is what keeps
-            the top row identical whoever is reading: a teacher opening the page
-            should not find it rearranged. Compared against the alternatives in
-            docs/dashboard-layout-preview.html. */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-6 sm:auto-rows-fr mb-8">
-          <Card 
-            surfaceImage={cardArt('challenges')}
-            surfaceFrame={cardFrame('challenges')}
-            className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-            onClick={() => router.push('/challenges')}
-          >
-            <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-              <TileHead items={[{ icon: 'challenges', value: stats.challengesCount, alt: t('nav.challenges') }]} palette={paletteId} />
-              <div className="text-gray-600 font-medium">{t('nav.challenges')}</div>
-            </Card.Body>
-          </Card>
-
-          {/* Bubble Room — links to the user's first class bubble room, or /classes to pick */}
-          <Card
-            surfaceImage={cardArt('bubble-room')}
-            surfaceFrame={cardFrame('bubble-room')}
-            className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-            onClick={async () => {
-              // Find the user's first enrolled class and navigate to its bubble room
-              const supabaseClient = createClient()
-              const { data: { user: u } } = await supabaseClient.auth.getUser()
-              if (!u) { router.push('/classes'); return }
-              router.push('/bubble-room')
-            }}
-          >
-            <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-              {/* The number only appears once there is something waiting —
-                  a nought beside the icon reads as a problem rather than as
-                  a quiet inbox. */}
-              <TileHead
-                items={[{
-                  icon: 'bubble-room',
-                  value: openBubbles > 0 ? openBubbles : undefined,
-                  alt: t('nav.bubbleRoom'),
-                }]}
-                palette={paletteId}
-              />
-              <div className="text-2xl font-bold text-gray-900 mb-1">{t('nav.bubbleRoom')}</div>
-              <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">Q&amp;A</div>
-            </Card.Body>
-          </Card>
-
-          {/* Decorations hub — book skins, pet room, etc. */}
-          <Card
-            surfaceImage={cardArt('decorations')}
-            surfaceFrame={cardFrame('decorations')}
-            className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-            onClick={() => router.push('/decorations')}
-          >
-            <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-              <TileHead items={[{ icon: 'decorations', alt: t('nav.decorations') }]} palette={paletteId} />
-              <div className="text-3xl font-bold text-gray-900 mb-1">{t('nav.decorations')}</div>
-              <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">Book &amp; Room</div>
-            </Card.Body>
-          </Card>
-
-          {/* Admin: Book Skins managed via Decorations hub */}
-
+        <h2 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-3">{t('dash.sectionRewards')}</h2>
+        {/* Rewards on the left, the pet room on the right: smaller than the
+            old 2x3 block, and beside the points it is spent with. Stacked
+            on a phone, room last. */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 items-start mb-8">
+          <div className="grid grid-cols-2 gap-4 sm:gap-6 auto-rows-fr">
+            <Card className="flex flex-col text-center hover:shadow-lg transition-shadow" surfaceImage={cardArt('total-score')} surfaceFrame={cardFrame('total-score')}>
+              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                <TileHead
+                  items={[
+                    { icon: 'problem-points', value: stats.totalScore, alt: t('dash.totalScore') },
+                    { icon: 'ta-points', value: stats.taScore, alt: t('settings.taScore') },
+                  ]}
+                  palette={paletteId}
+                />
+                <div className="text-lg font-bold text-gray-900">
+                  {t('dash.totalScore')} <span className="text-gray-300">/</span>{' '}
+                  {t('settings.taScore')}
+                </div>
+                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeScore')}</div>
+              </Card.Body>
+            </Card>
+            <Card
+              surfaceImage={cardArt('shop')}
+              surfaceFrame={cardFrame('shop')}
+              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+              onClick={() => router.push('/shop')}
+            >
+              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                <TileHead
+                  items={[
+                    { icon: 'shop-points', value: stats.spendableBalance, alt: t('dash.shopBalance') },
+                    { icon: 'shop-ta-points', value: stats.taBalance, alt: t('shop.taPoints') },
+                  ]}
+                  palette={paletteId}
+                />
+                <div className="text-lg font-bold text-gray-900">
+                  {t('dash.shopBalance')} <span className="text-gray-300">/</span> {t('shop.taPoints')}
+                </div>
+                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeShop')}</div>
+              </Card.Body>
+            </Card>
+            <Card
+              surfaceImage={cardArt('decorations')}
+              surfaceFrame={cardFrame('decorations')}
+              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
+              onClick={() => router.push('/decorations')}
+            >
+              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
+                <TileHead items={[{ icon: 'decorations', alt: t('nav.decorations') }]} palette={paletteId} />
+                <div className="text-lg font-bold text-gray-900">{t('nav.decorations')}</div>
+                <div className="text-xs text-gray-600 mt-1 leading-snug">{t('dash.purposeDecorations')}</div>
+              </Card.Body>
+            </Card>
+          </div>
           <div
             id="pet-area"
+            title={t('dash.purposePet')}
             /*
-              Three rows on a wide screen, two below it, and `self-start` in
-              both cases.
-
-              `self-start` is the half that is easy to drop. The rows are equal
-              (auto-rows-fr) and sized by whatever the tiles need, so the room's
-              share of them is very nearly its own height but never exactly. A
-              stretched grid item has both dimensions decided for it, and a box
-              whose width and height are both already decided ignores
-              aspect-ratio entirely — which is the crop above, back again, this
-              time with no image ratio to blame. Starting the room instead lets
-              it take its width from the columns and its height from the ratio,
-              and leaves the remainder as a few pixels of gap.
+              `self-start` matters: a stretched item has both dimensions decided
+              for it and ignores aspect-ratio, which crops the room and makes
+              the overlays drift. Starting it lets the height follow the ratio.
             */
-            className="col-span-2 sm:row-span-2 xl:row-span-3 self-start rounded-3xl overflow-hidden relative"
+            className="self-start w-full rounded-3xl overflow-hidden relative"
             style={{
               /*
                 ── The room is shown at its own shape, and that is load-bearing ──
@@ -627,173 +704,8 @@ export default function DashboardPage() {
 
             <InlinePet />
           </div>
-
-          {!isTeacher && !isAdmin && (
-            <Card className="flex flex-col text-center hover:shadow-lg transition-shadow" surfaceImage={cardArt('total-score')} surfaceFrame={cardFrame('total-score')}>
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead
-                  items={[
-                    { icon: 'problem-points', value: stats.totalScore, alt: t('dash.totalScore') },
-                    { icon: 'ta-points', value: stats.taScore, alt: t('settings.taScore') },
-                  ]}
-                  palette={paletteId}
-                />
-                <div className="text-gray-600 font-medium">
-                  {t('dash.totalScore')} <span className="text-gray-300">/</span>{' '}
-                  {t('settings.taScore')}
-                </div>
-              </Card.Body>
-            </Card>
-          )}
-
-          {!isTeacher && !isAdmin && (
-            <Card
-              surfaceImage={cardArt('shop')}
-              surfaceFrame={cardFrame('shop')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/shop')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead
-                  items={[
-                    { icon: 'shop-points', value: stats.spendableBalance, alt: t('dash.shopBalance') },
-                    { icon: 'shop-ta-points', value: stats.taBalance, alt: t('shop.taPoints') },
-                  ]}
-                  palette={paletteId}
-                />
-                <div className="text-gray-600 font-medium">
-                  {t('dash.shopBalance')} <span className="text-gray-300">/</span> {t('shop.taPoints')}
-                </div>
-              </Card.Body>
-            </Card>
-          )}
-
-          {(isTeacher || isAdmin) && (
-            <Card 
-              surfaceImage={cardArt('grade')}
-              surfaceFrame={cardFrame('grade')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow relative"
-              onClick={() => router.push('/grading')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'grade', alt: t('dash.grade') }]} palette={paletteId} />
-                <div className="text-3xl font-bold text-gray-900 mb-1">{t('dash.grade')}</div>
-                <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">{t('dash.homework')}</div>
-                {ungradedCount > 0 && (
-                  <span className="absolute top-3 right-3 bg-amber-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                    {ungradedCount}
-                  </span>
-                )}
-              </Card.Body>
-            </Card>
-          )}
-
-          {(isTeacher || isAdmin) && (
-            <Card 
-              surfaceImage={cardArt('user-roles')}
-              surfaceFrame={cardFrame('user-roles')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/students')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'user', alt: t('dash.userHistory') }]} palette={paletteId} />
-                <div className="text-3xl font-bold text-gray-900 mb-1">{t('dash.userHistory')}</div>
-                <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">{t('dash.history')}</div>
-              </Card.Body>
-            </Card>
-          )}
-
-          <Card 
-            surfaceImage={cardArt('classes')}
-            surfaceFrame={cardFrame('classes')}
-            className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-            onClick={() => router.push('/classes')}
-          >
-            <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-              <TileHead items={[{ icon: 'classes', value: stats.classesCount, alt: t('nav.classes') }]} palette={paletteId} />
-              <div className="text-gray-600 font-medium">{t('nav.classes')}</div>
-            </Card.Body>
-          </Card>
-
-          <Card 
-            surfaceImage={cardArt('explore')}
-            surfaceFrame={cardFrame('explore')}
-            className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-            onClick={() => router.push('/classes/explore')}
-          >
-            <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-              <TileHead items={[{ icon: 'explore', alt: t('dash.explore') }]} palette={paletteId} />
-              <div className="text-3xl font-bold text-gray-900 mb-1">{t('dash.explore')}</div>
-              <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">{t('nav.classes')}</div>
-            </Card.Body>
-          </Card>
-
-          {(isTeacher || isAdmin) && (
-            <Card 
-              surfaceImage={cardArt('bank')}
-              surfaceFrame={cardFrame('bank')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/admin/challenge-bank')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'bank', alt: t('dash.challengeBank') }]} palette={paletteId} />
-                <div className="text-3xl font-bold text-gray-900 mb-1">{t('dash.challengeBank')}</div>
-                <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">{t('dash.manage')}</div>
-              </Card.Body>
-            </Card>
-          )}
-
-          {(isTeacher || isAdmin) && (
-            <Card 
-              surfaceImage={cardArt('scheduler')}
-              surfaceFrame={cardFrame('scheduler')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/admin/schedules')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'scheduler', alt: t('dash.scheduler') }]} palette={paletteId} />
-                <div className="text-3xl font-bold text-gray-900 mb-1">{t('dash.scheduler')}</div>
-                <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">{t('dash.manage')}</div>
-              </Card.Body>
-            </Card>
-          )}
-
-          {(isTeacher || isAdmin) && (
-            <Card 
-              surfaceImage={cardArt('tags')}
-              surfaceFrame={cardFrame('tags')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/admin/tags')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'tags', alt: t('dash.tags') }]} palette={paletteId} />
-                <div className="text-3xl font-bold text-gray-900 mb-1">{t('dash.tags')}</div>
-                <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">{t('dash.manage')}</div>
-              </Card.Body>
-            </Card>
-          )}
-
-          {(isTeacher || isAdmin) && (
-            <Card 
-              surfaceImage={cardArt('shop')}
-              surfaceFrame={cardFrame('shop')}
-              className="flex flex-col text-center cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => router.push('/admin/shop')}
-            >
-              <Card.Body className="flex-1 flex flex-col items-center justify-start pt-7">
-                <TileHead items={[{ icon: 'shop-points', alt: t('nav.shop') }]} palette={paletteId} />
-                <div className="text-3xl font-bold text-gray-900 mb-1">{t('nav.shop')}</div>
-                <div className="text-gray-500 text-xs font-medium uppercase tracking-wide">{t('dash.manage')}</div>
-              </Card.Body>
-            </Card>
-          )}
         </div>
         </>
-        )}
-
-        {/* ── Study Curve — students only ─────────────────────────────── */}
-        {!isTeacher && !isAdmin && user && (
-          <StudyCurveSection userId={user.id} />
         )}
 
       </main>
