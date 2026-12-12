@@ -2663,3 +2663,9 @@ body {
   .studio-thinking { animation: none; }
   .studio-progress-fill { transition: none; }
 }
+
+/* A page header that carries its own language switcher hides the floating one,
+   so the pill never sits on top of header links. See LanguageSwitcher.tsx. */
+html[data-inline-lang-switchers] .lang-switcher-floating {
+  display: none;
+}
