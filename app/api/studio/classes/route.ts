@@ -18,7 +18,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
-import { authenticateStudio, studioFail, studioJson, studioPreflight } from '@/lib/studio/auth'
+import { authenticateStudio, studioFail, studioHubDb, studioJson, studioPreflight } from '@/lib/studio/auth'
 import { schoolDateString } from '@/lib/utils/timezone'
 import { changeClass, HubError } from '@/lib/studio/hub'
 
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     return studioFail('The request body must be JSON.', 400)
   }
   try {
-    return studioJson({ ok: true, ...(await changeClass(auth.supabase, auth.userId, body)) }, 200)
+    return studioJson({ ok: true, ...(await changeClass(studioHubDb(auth), auth.userId, body)) }, 200)
   } catch (error) {
     if (error instanceof HubError) return studioFail(error.message, error.status)
     console.error('[studio/classes]', error)
