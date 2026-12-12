@@ -24,7 +24,7 @@ import type { TranslationKey } from '@/lib/i18n/catalog'
 
 const TABS: { href: string; icon: string; label: TranslationKey; match: string[] }[] = [
   { href: '/dashboard', icon: '🏠', label: 'nav.home', match: ['/dashboard'] },
-  { href: '/challenges', icon: '✏️', label: 'nav.problems', match: ['/challenges', '/classes', '/solutions', '/problem-set'] },
+  { href: '/challenges', icon: '✏️', label: 'nav.problems', match: ['/challenges', '/classes', '/solutions', '/problem-set', '/quiz'] },
   { href: '/bubble-room', icon: '💬', label: 'nav.ask', match: ['/bubble-room'] },
   { href: '/progress', icon: '📈', label: 'nav.progress', match: ['/progress'] },
   { href: '/shop', icon: '🛍️', label: 'nav.shop', match: ['/shop', '/decorations', '/pet', '/book-skins'] },
@@ -42,6 +42,8 @@ export function shouldShowStudentNav(pathname: string | null): boolean {
   if (HIDDEN_PREFIXES.some(p => pathname === p || pathname.startsWith(`${p}/`))) return false
   // A problem page: /challenges/<id> and its edit page, but not /challenges/new.
   if (/^\/challenges\/(?!new$|batch-import|templates)[^/]+/.test(pathname)) return false
+  // A quiz being taken is full screen: /quiz/<id>, but not the /quiz list.
+  if (/^\/quiz\/[^/]+/.test(pathname)) return false
   return true
 }
 
