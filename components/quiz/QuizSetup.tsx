@@ -16,6 +16,7 @@ import { createClient } from '@/lib/supabase/client'
 import { CHOICES, NUMBER_TYPES, isValidNumber, type AnswerKind, type NumberType } from '@/lib/quiz/core'
 import type { QuizTemplate, TeacherQuizDetail } from '@/lib/quiz/server'
 import { NUMBER_TYPE_LABEL, QuizRequestError, quizFetch } from './shared'
+import { QuizReview } from './QuizReview'
 
 interface ProblemDraft {
   bankId: string
@@ -73,6 +74,7 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
     classId: c.classId, opensAt: toLocalInput(c.opensAt), closesAt: toLocalInput(c.closesAt),
   })))
   const [picking, setPicking] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -287,6 +289,10 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
           className="rounded-xl bg-primary-600 px-6 py-2.5 font-bold text-white hover:bg-primary-700 disabled:opacity-60">
           {saving ? t('quiz.saving') : t('quiz.save')}
         </button>
+        <button type="button" onClick={() => setReviewing(true)} disabled={!problems.length} title={t('quiz.reviewHint')}
+          className="rounded-xl border border-gray-300 px-5 py-2.5 font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50">
+          {t('quiz.review')}
+        </button>
         {missing > 0 && <span className="text-sm text-red-600">{t('quiz.errMissingAnswer')}</span>}
         {message && <span role="status" className={`text-sm ${message.ok ? 'text-emerald-700' : 'text-red-600'}`}>{message.text}</span>}
         {detail && (
@@ -296,18 +302,37 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
         )}
       </div>
 
+      {reviewing && (
+        <QuizReview
+          problems={problems}
+          template={template}
+          onClose={() => setReviewing(false)}
+          onReorder={ids => setProblems(prev => {
+            const rest = [...prev]
+            const next = ids.map(id => rest.splice(rest.findIndex(p => p.bankId === id), 1)[0]).filter(Boolean)
+            return [...next, ...rest]
+          })}
+          onAdd={row => setProblems(prev => [...prev, newDraft(row, template)])}
+          onSwap={(i, row) => setProblems(prev => prev.map((p, j) => (j === i ? newDraft(row, template) : p)))}
+        />
+      )}
+
       {picking && (
         <BankChooser
           chosen={new Set(problems.map(p => p.bankId))}
-          onAdd={row => setProblems(prev => [...prev, {
-            bankId: row.id, title: row.title, imageUrl: row.image_url,
-            answerKind: template?.answerKind ?? 'choice', answer: '', numberType: template?.numberType ?? 'integer',
-          }])}
+          onAdd={row => setProblems(prev => [...prev, newDraft(row, template)])}
           onClose={() => setPicking(false)}
         />
       )}
     </div>
   )
+}
+
+function newDraft(row: { id: string; title: string; image_url?: string | null }, template: QuizTemplate | null): ProblemDraft {
+  return {
+    bankId: row.id, title: row.title, imageUrl: row.image_url ?? null,
+    answerKind: template?.answerKind ?? 'choice', answer: '', numberType: template?.numberType ?? 'integer',
+  }
 }
 
 function answerOk(p: ProblemDraft): boolean {

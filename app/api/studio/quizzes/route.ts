@@ -11,8 +11,9 @@
  *   templateId a quiz template (GET /api/studio/quiz-templates); its time,
  *              scoring and look are copied onto the quiz
  *   minutes, scoring { right, blank, wrong }, badge, accent   optional overrides
- *   problems   [{ bankId | basename, answerKind: 'choice'|'number', answer, numberType? }]
- *              in quiz order. `basename` is the snapshot name the problem was
+ *   problems   [{ bankId | basename, answerKind: 'choice'|'number', answer, numberType?, review? }]
+ *              in quiz order. review { topics, level, source } is optional: the
+ *              Studio's rating for the Review panel, stored in challenge_review. `basename` is the snapshot name the problem was
  *              uploaded under; upload it first with /api/studio/import.
  *   classes    [{ classId, opensAt, closesAt }]  ISO times
  *
@@ -26,6 +27,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { UUID, authenticateStudio, studioFail, studioJson, studioPreflight } from '@/lib/studio/auth'
 import { deleteQuiz, saveQuiz, teacherQuizList, validateQuizInput } from '@/lib/quiz/server'
+import { saveStudioReviews } from '@/lib/quiz/reviewServer'
 
 export const maxDuration = 60
 
@@ -83,6 +85,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await saveQuiz(auth.supabase, auth.userId, input)
+    // The Studio's levels for the Review panel; a failure here never fails the upload.
+    await saveStudioReviews(auth.supabase, body.problems
+      .filter((p: any) => p && p.review && typeof p.bankId === 'string')
+      .map((p: any) => ({ bankId: p.bankId, ...p.review }))).catch(err => console.error('[studio/quizzes] review', err))
     const origin = req.nextUrl.origin
     return studioJson({ ...result, url: `${origin}/quiz/${result.id}` }, result.created ? 201 : 200)
   } catch (err) {
