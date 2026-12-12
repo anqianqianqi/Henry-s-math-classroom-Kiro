@@ -14,11 +14,13 @@
  * comments and open questions follow them.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import type { TranslationKey } from '@/lib/i18n/catalog'
 import { raiseVars, type PaperPalette } from '@/lib/ui/paperCard'
 import type { TodoItem, TodoKind, WeekSummary } from '@/lib/dashboard/todo'
+import type { StudentQuizListItem } from '@/lib/quiz/server'
 
 const KIND_LABEL: Record<TodoKind, TranslationKey> = {
   fix: 'dash.todoFix',
@@ -63,13 +65,40 @@ export function DoNextList({
   palette, onOpenProblem, onOpenBubbles, onMoreProblems,
 }: DoNextListProps) {
   const { t, language } = useLanguage()
+  const router = useRouter()
   const [expanded, setExpanded] = useState(false)
+  const [quizzes, setQuizzes] = useState<StudentQuizListItem[]>([])
+
+  // Open mock quizzes go first: they have a deadline. A failure just leaves them out.
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/quiz', { credentials: 'same-origin', cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(body => {
+        if (cancelled || !body?.quizzes) return
+        setQuizzes((body.quizzes as StudentQuizListItem[]).filter(q => q.state === 'open' && q.attempt !== 'handedIn'))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   // Noon, not midnight: a bare date parses as UTC and shows the day before west of Greenwich.
   const shortDate = (ds: string) => new Date(`${ds}T12:00:00`).toLocaleDateString(
     language === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' })
 
+  const quizDate = (iso: string) => new Date(iso).toLocaleString(
+    language === 'zh' ? 'zh-CN' : 'en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+
   const rows: Row[] = [
+    ...quizzes.map(q => ({
+      key: `quiz-${q.id}`,
+      mark: '⏱️',
+      label: t('quiz.todoLabel'),
+      detail: t('quiz.todoDetail', { count: q.problemCount, minutes: q.minutes, date: quizDate(q.closesAt) }),
+      title: q.title,
+      action: q.attempt === 'inProgress' ? t('quiz.continue') : t('quiz.start'),
+      onClick: () => router.push(`/quiz/${q.id}`),
+    })),
     ...items.map(item => ({
       key: item.id,
       mark: KIND_MARK[item.kind],

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { generateChallenge, GenerativeTemplate } from '@/lib/challenge-generator'
+import { sweepExpired } from '@/lib/quiz/server'
 
 /**
  * Cron endpoint to run the challenge scheduler for ALL active classes.
@@ -40,6 +41,14 @@ export async function GET(request: Request) {
   }
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
+
+  // Mock quizzes left open past their deadline (a closed tab, no later visit)
+  // are marked and handed in here. Never blocks the scheduler below.
+  try {
+    await sweepExpired(supabase)
+  } catch (err) {
+    console.error('[cron] quiz sweep', err)
+  }
 
   const today = new Date().toISOString().split('T')[0]
   const dayOfWeek = new Date().getDay() // 0=Sun, 6=Sat

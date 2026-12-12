@@ -1,0 +1,132 @@
+/**
+ * /api/studio/quizzes — Problem Studio's door for mock quizzes.
+ *
+ * Same callers as /api/studio/import (see lib/studio/auth.ts): the import key,
+ * or a teacher's own token.
+ *
+ * POST body (JSON):
+ *   studioKey  the Studio's own id for this quiz; sending it again updates the
+ *              same quiz instead of making a second one
+ *   title      shown to students
+ *   templateId a quiz template (GET /api/studio/quiz-templates); its time,
+ *              scoring and look are copied onto the quiz
+ *   minutes, scoring { right, blank, wrong }, badge, accent   optional overrides
+ *   problems   [{ bankId | basename, answerKind: 'choice'|'number', answer, numberType? }]
+ *              in quiz order. `basename` is the snapshot name the problem was
+ *              uploaded under; upload it first with /api/studio/import.
+ *   classes    [{ classId, opensAt, closesAt }]  ISO times
+ *
+ * POST response: 201 created / 200 updated, { id, created, url }
+ * GET                 every quiz: { quizzes: [{ id, title, studioKey, problemCount, classes, handedIn, started }] }
+ * DELETE ?id=<quiz id> removes the quiz and every attempt.
+ *
+ * Errors: { error } with a sentence for a person.
+ */
+
+import { NextRequest, NextResponse } from 'next/server'
+import { UUID, authenticateStudio, studioFail, studioJson, studioPreflight } from '@/lib/studio/auth'
+import { deleteQuiz, saveQuiz, teacherQuizList, validateQuizInput } from '@/lib/quiz/server'
+
+export const maxDuration = 60
+
+const SENTENCES: Record<string, string> = {
+  badBody: 'The request body must be a JSON object.',
+  noTitle: 'The quiz needs a title.',
+  noProblems: 'The quiz has no problems.',
+  tooManyProblems: 'A quiz can have at most 100 problems.',
+  badProblem: 'Each problem needs a bankId or the basename it was uploaded under.',
+  missingAnswer: 'Every problem needs an answer: a letter A to E, or a number of its number type.',
+  badClass: 'A class id is not valid.',
+  badWindow: 'Each class needs opensAt before closesAt.',
+  badMinutes: 'minutes must be a whole number from 1 to 600.',
+}
+
+export async function OPTIONS() {
+  return studioPreflight()
+}
+
+export async function POST(req: NextRequest) {
+  const auth = await authenticateStudio(req)
+  if (auth instanceof NextResponse) return auth
+
+  let body: any
+  try { body = await req.json() } catch { return studioFail(SENTENCES.badBody, 400) }
+  if (!body || typeof body !== 'object' || !Array.isArray(body.problems)) return studioFail(SENTENCES.noProblems, 400)
+
+  // Basenames to bank ids, so the Studio need not remember every id.
+  const basenames = body.problems
+    .filter((p: any) => p && typeof p.basename === 'string' && !(typeof p.bankId === 'string' && UUID.test(p.bankId)))
+    .map((p: any) => p.basename)
+  if (basenames.length) {
+    const { data, error } = await auth.supabase
+      .from('challenge_bank')
+      .select('id, henryproblem->>source_basename, updated_at')
+      .in('henryproblem->>source_basename', basenames)
+      .order('updated_at', { ascending: false })
+    if (error) {
+      console.error('[studio/quizzes]', error)
+      return studioFail('The bank could not be read. Try again.', 500)
+    }
+    const idBy = new Map<string, string>()
+    for (const r of (data || []) as any[]) if (!idBy.has(r.source_basename)) idBy.set(r.source_basename, r.id)
+    for (const p of body.problems) {
+      if (p && typeof p.basename === 'string' && !p.bankId) {
+        const id = idBy.get(p.basename)
+        if (!id) return studioFail(`"${p.basename}" is not on the website yet. Upload it first.`, 400)
+        p.bankId = id
+      }
+    }
+  }
+
+  const input = validateQuizInput(body)
+  if (typeof input === 'string') return studioFail(SENTENCES[input] || 'The quiz is not valid.', 400)
+
+  try {
+    const result = await saveQuiz(auth.supabase, auth.userId, input)
+    const origin = req.nextUrl.origin
+    return studioJson({ ...result, url: `${origin}/quiz/${result.id}` }, result.created ? 201 : 200)
+  } catch (err) {
+    console.error('[studio/quizzes]', err)
+    return studioFail('The quiz could not be saved on the server. Try again.', 500)
+  }
+}
+
+export async function GET(req: NextRequest) {
+  const auth = await authenticateStudio(req)
+  if (auth instanceof NextResponse) return auth
+  try {
+    const list = await teacherQuizList(auth.supabase)
+    const { data: keys } = await auth.supabase.from('quizzes').select('id, studio_key')
+    const keyBy = new Map(((keys || []) as any[]).map(k => [k.id, k.studio_key]))
+    return studioJson({
+      quizzes: list.map(q => ({
+        id: q.id,
+        title: q.title,
+        studioKey: keyBy.get(q.id) ?? null,
+        problemCount: q.problemCount,
+        minutes: q.minutes,
+        classes: q.classes,
+        handedIn: q.handedIn,
+        started: q.started,
+        avgScore: q.avgScore,
+      })),
+    }, 200)
+  } catch (err) {
+    console.error('[studio/quizzes]', err)
+    return studioFail('The quizzes could not be read. Try again.', 500)
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await authenticateStudio(req)
+  if (auth instanceof NextResponse) return auth
+  const id = req.nextUrl.searchParams.get('id') || ''
+  if (!UUID.test(id)) return studioFail('id is not a valid quiz id.', 400)
+  try {
+    await deleteQuiz(auth.supabase, id)
+    return studioJson({ deleted: true, id }, 200)
+  } catch (err) {
+    console.error('[studio/quizzes]', err)
+    return studioFail('The quiz could not be removed. Try again.', 500)
+  }
+}

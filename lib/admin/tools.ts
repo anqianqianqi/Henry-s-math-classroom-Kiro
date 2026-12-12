@@ -14,6 +14,7 @@ export const ADMIN_TOOL_GROUPS: Array<{ title: TranslationKey; links: AdminTool[
       { href: '/challenges', label: 'adminHome.linkChallenges' },
       { href: '/admin/challenge-bank', label: 'adminHome.linkBank' },
       { href: '/grading', label: 'adminHome.linkGrading' },
+      { href: '/quiz', label: 'adminHome.linkQuizzes' },
       { href: '/admin/tags', label: 'adminHome.linkTags' },
       { href: '/admin/generative-templates', label: 'adminHome.linkTemplates' },
     ],

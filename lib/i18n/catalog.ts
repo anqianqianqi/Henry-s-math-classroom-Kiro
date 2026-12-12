@@ -21,6 +21,7 @@
  *   messages/admin.ts        teacher/admin tooling
  *   messages/studio.ts       the grading desk (local-only, app/studio)
  *   messages/progress.ts     the Progress page and class progress
+ *   messages/quiz.ts         mock quizzes, for students and teachers
  *
  * ── WHAT IS NOT HERE ────────────────────────────────────────
  * Author-written content, which a catalog cannot cover: class names, challenge
@@ -44,6 +45,7 @@ import { classes } from './messages/classes'
 import { admin } from './messages/admin'
 import { studio } from './messages/studio'
 import { progress } from './messages/progress'
+import { quiz } from './messages/quiz'
 
 export type Language = 'en' | 'zh'
 
@@ -72,6 +74,7 @@ export const catalog = {
   ...admin,
   ...studio,
   ...progress,
+  ...quiz,
 } as const
 
 export type TranslationKey = keyof typeof catalog
