@@ -130,3 +130,22 @@ export async function authenticateStudio(req: NextRequest): Promise<StudioCaller
 
   return { supabase, userId: user.id, viaKey: false }
 }
+
+/**
+ * The client for the Studio's class hub (calendar, classes, students, recordings).
+ *
+ * The caller is already checked to be a teacher or administrator for the whole
+ * site. Row-level security on some class tables (session_materials) asks for a
+ * per-class role that a site-wide teacher may not have, so a teacher's token
+ * would be refused posting a recording on their own class. The hub therefore
+ * acts with the service role when the site has it, as the import key does.
+ */
+export function studioHubDb(caller: StudioCaller): StudioDb {
+  if (caller.viaKey) return caller.supabase
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+  if (!serviceKey) return caller.supabase
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  }) as StudioDb
+}
+

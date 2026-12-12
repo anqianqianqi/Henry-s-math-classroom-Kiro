@@ -245,3 +245,13 @@ describe('one class in full for the Studio class page', () => {
   })
 })
 
+describe('the hub acts with the service role for a signed-in teacher', () => {
+  it('posts a recording through the service client when the site has one', async () => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-key'
+    const { POST } = await load<any>('@/app/api/studio/classes/route', { rows: ROWS })
+    const { createClient } = await import('@supabase/supabase-js') as any
+    expect((await POST(post({ action: 'add-recording', sessionId: S1, url: 'https://pan.baidu.com/s/abc' }))).status).toBe(200)
+    expect(createClient.mock.calls.some((c: any[]) => c[1] === 'service-key')).toBe(true)
+  })
+})
+

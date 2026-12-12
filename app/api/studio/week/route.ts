@@ -9,7 +9,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
-import { authenticateStudio, studioFail, studioJson, studioPreflight } from '@/lib/studio/auth'
+import { authenticateStudio, studioFail, studioHubDb, studioJson, studioPreflight } from '@/lib/studio/auth'
 import { HubError, readWeek, weekStart } from '@/lib/studio/hub'
 import { schoolDateString } from '@/lib/utils/timezone'
 
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   const asked = req.nextUrl.searchParams.get('start') || today
   if (!/^\d{4}-\d{2}-\d{2}$/.test(asked)) return studioFail('start must be YYYY-MM-DD.', 400)
   try {
-    return studioJson(await readWeek(auth.supabase, weekStart(asked), today), 200)
+    return studioJson(await readWeek(studioHubDb(auth), weekStart(asked), today), 200)
   } catch (error) {
     if (error instanceof HubError) return studioFail(error.message, error.status)
     console.error('[studio/week]', error)
