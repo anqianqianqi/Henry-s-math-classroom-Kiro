@@ -17,6 +17,7 @@ import { CHOICES, isValidNumber } from '@/lib/quiz/core'
 import type { StudentQuizView } from '@/lib/quiz/server'
 import { NUMBER_HINT, QuizProblem, QuizRequestError, accentOf, clock, num, quizFetch, when } from './shared'
 import { QuizScore } from './QuizScore'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 type Answers = Record<number, { answer: string | null; flagged: boolean }>
 
@@ -242,6 +243,7 @@ function TakeQuiz({ view, onDone }: { view: StudentQuizView; onDone: () => void 
             {view.quiz.badge && <p className={`text-[10px] font-bold uppercase tracking-widest ${a.text}`}>{view.quiz.badge}</p>}
             <p className="truncate font-semibold text-gray-900">{view.quiz.title}</p>
           </div>
+          <LanguageSwitcher inline />
           <div role="timer" aria-label={t('quiz.timeLeft')}
             className={`rounded-xl border px-3 py-1.5 font-mono text-lg font-bold tabular-nums ${urgent}`}>
             {clock(left)}

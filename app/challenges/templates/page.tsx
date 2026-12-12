@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { Button } from '@/components/ui/Button'
 import ChallengeTemplates from '@/components/ChallengeTemplates'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 export default function TemplatesPage() {
   const { t } = useLanguage()
@@ -23,6 +24,7 @@ export default function TemplatesPage() {
             <div className="flex items-center gap-2">
               <h1 className="text-lg sm:text-2xl font-bold text-gray-900">{t('templates.title')}</h1>
             </div>
+            <div className="ml-auto"><LanguageSwitcher inline /></div>
           </div>
         </div>
       </header>

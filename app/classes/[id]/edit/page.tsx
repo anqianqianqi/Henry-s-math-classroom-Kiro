@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { FormField } from '@/components/ui/FormField'
 import { HomeButton } from '@/components/ui/HomeButton'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 /** Weekday values as stored, paired with their catalog key. */
 const DAY_KEYS = [
@@ -252,6 +253,7 @@ export default function EditClassPage() {
               ← Back to Class
             </Button>
             <HomeButton />
+            <div className="ml-auto"><LanguageSwitcher inline /></div>
           </div>
           <h1 className="text-3xl font-bold text-gray-900">{t('classForm.editClass')}</h1>
         </div>

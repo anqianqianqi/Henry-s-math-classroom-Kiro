@@ -268,6 +268,7 @@ export default function BookSkinsUserPage() {
           <HomeButton />
           <span className="text-gray-400">/</span>
           <h1 className="font-bold text-gray-900">{t('skins.pageTitle')}</h1>
+          <div className="ml-auto"><LanguageSwitcher inline /></div>
         </div>
       </header>
 
@@ -2119,6 +2120,7 @@ import { ClipPolygonEditor, clipPolygonToCssPath, type ClipPolygonPoint } from '
 import type { BurstConfig } from '@/components/OverlayBurstRenderer'
 import { OverlayBurstRenderer } from '@/components/OverlayBurstRenderer'
 import { OverlayShadowCanvas, DEFAULT_OVERLAY_SHADOW, type OverlayShadowConfig } from '@/components/OverlayShadowCanvas'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 type OverlayAnim = 'none' | 'float' | 'pulse' | 'rotate' | 'shimmer' | 'bounce' | 'sway' | 'flicker' | 'bling' | 'burst'
 interface OvConfig { x: number; y: number; scale: number; animation: OverlayAnim; speed: number; burst?: BurstConfig; shadow?: OverlayShadowConfig; clipPolygon?: ClipPolygonPoint[] }
 const DEFAULT_OV: OvConfig = { x: 15, y: 15, scale: 1.0, animation: 'float', speed: 1.0, shadow: undefined }

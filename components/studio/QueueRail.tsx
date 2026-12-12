@@ -11,6 +11,7 @@
 
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { confidenceBand, type QueueGroup, type QueueRow } from '@/lib/studio/queue'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 export interface ClassOption {
   id: string
@@ -83,9 +84,12 @@ export function QueueRail(props: QueueRailProps) {
             <h1 className="text-xl font-semibold leading-tight">{t('studio.title')}</h1>
             <p className="studio-muted text-xs mt-0.5">{t('studio.subtitle')}</p>
           </div>
-          <button type="button" className="studio-btn studio-btn-sm" onClick={props.onRefresh} title={t('studio.refresh')}>
-            ↻
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <LanguageSwitcher inline />
+            <button type="button" className="studio-btn studio-btn-sm" onClick={props.onRefresh} title={t('studio.refresh')}>
+              ↻
+            </button>
+          </div>
         </div>
         <div className="mt-3 flex gap-1" role="tablist">
           <button
