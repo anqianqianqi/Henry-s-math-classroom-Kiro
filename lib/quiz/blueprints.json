@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "about": "Quiz review blueprints (plan Phase 13). Topic ranges and position levels are research estimates; MAA publishes no official split. Update once a year: add the new papers under published and adjust ranges if they drift. Read by quiz_review.js (Studio and website) and tools/quiz_review.py.",
+  "levelNames": {"1": "Warm-up", "2": "Easy", "3": "Medium", "4": "Hard", "5": "Very hard", "6": "Hardest"},
+  "levelScale": "One scale for every template. 1 = AMC 8 opener or AMC 10 #1-5; 2 = AMC 8 #9-16, AMC 10 #6-10; 3 = AMC 8 #17-23, AMC 10 #11-17, AMC 12 #6-12; 4 = AMC 10 #18-22, AMC 12 #13-19, AIME #1-4; 5 = AMC 10 #23-25, AMC 12 #20-25, AIME #5-10; 6 = AIME #11-15.",
+  "families": [
+    {"id": "arith", "name": "Arithmetic and word problems"},
+    {"id": "alg", "name": "Algebra"},
+    {"id": "geo", "name": "Geometry"},
+    {"id": "nt", "name": "Number theory"},
+    {"id": "cp", "name": "Counting and probability"}
+  ],
+  "topicFamily": {
+    "Arithmetic": "arith", "Fractions and percents": "arith", "Ratios and rates": "arith", "Word problems": "arith", "Averages and statistics": "arith",
+    "Linear equations": "alg", "Systems of equations": "alg", "Quadratics": "alg", "Polynomials": "alg", "Functions": "alg", "Inequalities": "alg",
+    "Exponents and logarithms": "alg", "Sequences and series": "alg", "Absolute value": "alg", "Floor and ceiling": "alg", "Trigonometry": "alg",
+    "Complex numbers": "alg", "Patterns": "alg",
+    "Number theory: divisibility and primes": "nt", "Number theory: modular arithmetic": "nt", "Number theory: digits and bases": "nt",
+    "Counting": "cp", "Probability": "cp", "Expected value": "cp", "Pigeonhole and logic": "cp", "Games and strategy": "cp",
+    "Angles and lines": "geo", "Triangles": "geo", "Similar triangles": "geo", "Right triangles and Pythagorean theorem": "geo",
+    "Circles": "geo", "Polygons and area": "geo", "Coordinate geometry": "geo", "3D geometry": "geo", "Vectors and transformations": "geo"
+  },
+  "tests": {
+    "AMC8": {"name": "AMC 8", "count": 25,
+      "ranges": {"arith": [6, 8], "alg": [2, 4], "geo": [6, 9], "nt": [3, 5], "cp": [3, 5]},
+      "levels": [[1, 8, 1], [9, 16, 2], [17, 23, 3], [24, 25, 4]]},
+    "AMC10": {"name": "AMC 10", "count": 25,
+      "ranges": {"arith": [0, 2], "alg": [6, 11], "geo": [6, 8], "nt": [3, 5], "cp": [3, 7]},
+      "levels": [[1, 5, 1], [6, 10, 2], [11, 17, 3], [18, 22, 4], [23, 25, 5]]},
+    "AMC12": {"name": "AMC 12", "count": 25,
+      "ranges": {"arith": [0, 1], "alg": [7, 11], "geo": [6, 9], "nt": [3, 5], "cp": [4, 5]},
+      "levels": [[1, 5, 2], [6, 12, 3], [13, 19, 4], [20, 25, 5]]},
+    "AIME": {"name": "AIME", "count": 15,
+      "ranges": {"arith": [0, 0], "alg": [4, 5], "geo": [4, 5], "nt": [2, 3], "cp": [3, 4]},
+      "levels": [[1, 4, 4], [5, 10, 5], [11, 15, 6]]}
+  },
+  "published": [
+    {"test": "AMC8", "year": 2025, "paper": "", "counts": {"arith": 6, "alg": 0, "geo": 9, "nt": 5, "cp": 5},
+     "source": "https://www.thethinkacademy.com/blog/amc-8-problem-analysis-your-guide-to-math-competition-success/"},
+    {"test": "AMC10", "year": 2026, "paper": "A", "counts": {"arith": 0, "alg": 12, "geo": 7, "nt": 3, "cp": 3},
+     "source": "https://competemap.com/blog/maths-competitions/year-in-review-2026-amc-10-12-a-b-exam-analysis"},
+    {"test": "AMC10", "year": 2026, "paper": "B", "counts": {"arith": 0, "alg": 6, "geo": 8, "nt": 3, "cp": 8},
+     "source": "https://competemap.com/blog/maths-competitions/year-in-review-2026-amc-10-12-a-b-exam-analysis"},
+    {"test": "AMC12", "year": 2026, "paper": "A", "counts": {"arith": 0, "alg": 11, "geo": 6, "nt": 3, "cp": 5},
+     "source": "https://competemap.com/blog/maths-competitions/year-in-review-2026-amc-10-12-a-b-exam-analysis"},
+    {"test": "AMC12", "year": 2026, "paper": "B", "counts": {"arith": 0, "alg": 7, "geo": 9, "nt": 5, "cp": 4},
+     "source": "https://competemap.com/blog/maths-competitions/year-in-review-2026-amc-10-12-a-b-exam-analysis"}
+  ]
+}
