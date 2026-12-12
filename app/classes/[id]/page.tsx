@@ -13,6 +13,7 @@ import { HomeButton } from '@/components/ui/HomeButton'
 import { PageError } from '@/components/ui/PageStatus'
 import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
 import type { ClassPageData } from '@/lib/classes/classPagesServer'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 interface Class {
   id: string
@@ -238,6 +239,7 @@ export default function ClassDetailPage() {
             ← Back
           </Button>
           <HomeButton />
+          <div className="ml-auto"><LanguageSwitcher inline /></div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4 mb-6 sm:mb-8">

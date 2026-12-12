@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { useViewerZone } from '@/components/ui/useViewerZone'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 /** Weekday values as stored, paired with their catalog key. */
 const DAY_KEYS = [
@@ -269,6 +270,7 @@ export default function NewClassPage() {
             <div className="flex items-center gap-2">
               <h1 className="text-lg sm:text-2xl font-bold text-gray-900">{t('classForm.newClass')}</h1>
             </div>
+            <div className="ml-auto"><LanguageSwitcher inline /></div>
           </div>
         </div>
       </header>

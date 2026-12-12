@@ -21,6 +21,7 @@ import { getMyBadgeStatus, withdrawBadgeApplication } from '@/lib/actions/badges
 import { SearchBar } from './SearchBar'
 import { BubbleAnimationEngine } from './BubbleAnimationEngine'
 import NotificationBell from '@/components/NotificationBell'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { HomeButton } from '@/components/ui/HomeButton'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { QuestionCompositionForm } from './QuestionCompositionForm'
@@ -350,6 +351,7 @@ export function BubbleRoomPage({
             </div>
             <div className="flex items-center gap-1 sm:gap-3">
               <NotificationBell />
+              <LanguageSwitcher inline />
               <span className="text-xs text-gray-500 font-medium hidden sm:inline">
                 {currentUserDisplayName}
               </span>

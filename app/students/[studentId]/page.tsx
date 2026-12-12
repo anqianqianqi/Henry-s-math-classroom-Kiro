@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { HomeButton } from '@/components/ui/HomeButton'
 import StudentStudyCurve from '@/components/StudentStudyCurve'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 interface StudentProfile {
   id: string
@@ -152,6 +153,7 @@ export default function StudentHistoryPage() {
                 <p className="text-sm text-gray-500">{student.email}</p>
               )}
             </div>
+            <div className="ml-auto"><LanguageSwitcher inline /></div>
           </div>
         </div>
       </header>

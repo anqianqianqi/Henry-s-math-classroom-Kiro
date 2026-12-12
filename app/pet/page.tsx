@@ -17,6 +17,7 @@ import AccessoryInventory from '@/components/pet/AccessoryInventory'
 import SpeciesSelector from '@/components/pet/SpeciesSelector'
 import EvolutionSparkle from '@/components/pet/EvolutionSparkle'
 import { HomeButton } from '@/components/ui/HomeButton'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 interface PendingFeeding {
   id: string
@@ -458,6 +459,7 @@ export default function PetPage() {
         <div className="flex items-center gap-3 mb-4">
           <HomeButton />
           <h1 className="text-2xl font-bold text-gray-900">{t('pet.title')} 🐾</h1>
+          <div className="ml-auto"><LanguageSwitcher inline /></div>
         </div>
 
         {/* Balance + Shop link — visible regardless of evolution stage */}

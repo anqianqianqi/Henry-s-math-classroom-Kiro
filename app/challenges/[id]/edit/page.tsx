@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { FormField } from '@/components/ui/FormField'
 import TagInput, { TagOption } from '@/components/TagInput'
 import { readStoredHenryProblem } from '@/lib/henryproblem'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 interface Challenge {
   id: string
@@ -474,6 +475,7 @@ export default function EditChallengePage() {
             <div className="flex items-center gap-2">
               <h1 className="text-lg sm:text-2xl font-bold text-gray-900">Edit Challenge</h1>
             </div>
+            <div className="ml-auto"><LanguageSwitcher inline /></div>
           </div>
         </div>
       </header>

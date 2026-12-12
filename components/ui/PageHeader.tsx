@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { AnnouncementButton } from '@/components/AnnouncementButton'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { ReactNode } from 'react'
 
 interface BreadcrumbItem {
@@ -99,12 +100,11 @@ export function PageHeader({ breadcrumbs, actions, maxWidth = 'max-w-7xl' }: Pag
         <AnnouncementButton />
         </div>
 
-        {/* Right: action buttons */}
-        {actions && (
-          <div className="flex items-center gap-2 shrink-0">
-            {actions}
-          </div>
-        )}
+        {/* Right: action buttons, then the language switcher */}
+        <div className="flex items-center gap-2 shrink-0">
+          {actions}
+          <LanguageSwitcher inline />
+        </div>
       </div>
     </header>
   )

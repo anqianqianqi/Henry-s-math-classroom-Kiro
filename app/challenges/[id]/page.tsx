@@ -23,6 +23,7 @@ import { RADIO_MODEL_URL } from '@/lib/challengeRoom/radio'
 import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
 import type { ChallengePageData } from '@/lib/challenges/challengePageServer'
 import { PageError } from '@/components/ui/PageStatus'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 interface Challenge {
   id: string
@@ -1620,6 +1621,7 @@ export default function ChallengePage() {
                     now follows the global switcher. */}
               </div>
             </div>
+            <div className="flex items-center gap-2">
             {isTeacher && (
               <>
                 {/* Desktop: show all buttons */}
@@ -1674,6 +1676,8 @@ export default function ChallengePage() {
                 </div>
               </>
             )}
+            <LanguageSwitcher inline />
+            </div>
           </div>
         </div>
       </header>

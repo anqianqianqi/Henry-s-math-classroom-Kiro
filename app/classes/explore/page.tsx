@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
 import { HomeButton } from '@/components/ui/HomeButton'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 interface ClassData {
   id: string
@@ -260,6 +261,7 @@ export default function ExploreClassesPage() {
         <div className="max-w-7xl mx-auto px-4 py-10">
           <div className="flex items-center gap-2 mb-4">
             <HomeButton />
+            <div className="ml-auto"><LanguageSwitcher inline /></div>
           </div>
           
           <div className="max-w-3xl mx-auto text-center mb-10">

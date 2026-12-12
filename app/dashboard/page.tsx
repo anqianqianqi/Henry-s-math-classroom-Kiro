@@ -9,6 +9,7 @@ import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import NotificationBell from '@/components/NotificationBell'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { AnnouncementButton } from '@/components/AnnouncementButton'
 import { schoolDateString } from '@/lib/utils/timezone'
 import { useViewerZone } from '@/components/ui/useViewerZone'
@@ -355,6 +356,7 @@ export default function DashboardPage() {
             </div>
             <div className="flex items-center gap-1 sm:gap-4">
               <NotificationBell />
+              <LanguageSwitcher inline />
               <button
                 onClick={() => router.push('/settings')}
                 className="px-2 py-1 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"

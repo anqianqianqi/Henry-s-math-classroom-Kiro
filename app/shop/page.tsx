@@ -25,6 +25,7 @@ import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { visibleInRegion, hiddenCount } from '@/lib/utils/shopRegion'
 import { useViewerZone } from '@/components/ui/useViewerZone'
 import { AssetPreviewOverlay, type PreviewPane } from '@/components/shop/AssetPreviewOverlay'
+import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 const SHOP_ZP_KEYFRAMES = buildKeyframesCSS('szp') + `
 @keyframes szp-pulse-glow { 0%,100%{opacity:1} 50%{opacity:0.7} }
 `
@@ -1328,6 +1329,7 @@ export default function ShopPage() {
         <div className="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8 flex items-center gap-3">
           <HomeButton noSlash />
           <h1 className="text-xl font-bold text-gray-900">{t('shop.pageTitle')}</h1>
+          <div className="ml-auto"><LanguageSwitcher inline /></div>
         </div>
       </header>
 
