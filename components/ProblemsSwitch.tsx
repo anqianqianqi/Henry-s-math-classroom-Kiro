@@ -12,6 +12,12 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { isAnyTime } from '@/lib/quiz/core'
+
+/** Open, not handed in, and either dated or already started: open-any-time practice is not a to-do. */
+export function waiting(q: { state: string; attempt: string; closesAt: string }): boolean {
+  return q.state === 'open' && q.attempt !== 'handedIn' && (!isAnyTime(q.closesAt) || q.attempt === 'inProgress')
+}
 
 export function ProblemsSwitch({ current, openTests }: { current: 'daily' | 'mock'; openTests?: number }) {
   const { t } = useLanguage()
@@ -24,7 +30,7 @@ export function ProblemsSwitch({ current, openTests }: { current: 'daily' | 'moc
       .then(r => (r.ok ? r.json() : null))
       .then(body => {
         if (cancelled || !Array.isArray(body?.quizzes)) return
-        setCount(body.quizzes.filter((q: { state: string; attempt: string }) => q.state === 'open' && q.attempt !== 'handedIn').length)
+        setCount(body.quizzes.filter(waiting).length)
       })
       .catch(() => {})
     return () => { cancelled = true }

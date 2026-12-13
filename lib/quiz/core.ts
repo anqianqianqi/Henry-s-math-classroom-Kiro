@@ -272,3 +272,18 @@ export function windowState(now: Date, opensAt: Date, closesAt: Date): WindowSta
   if (now >= closesAt) return 'closed'
   return 'open'
 }
+
+// ── Open any time ───────────────────────────────────────────────────────
+
+/**
+ * A class window that never closes: students start the quiz whenever they
+ * like, and their own clock runs from their Start. Stored as an ordinary
+ * window ending in 2099, so no column or migration is needed.
+ */
+export const ANY_TIME_CLOSES = '2099-12-31T23:59:00.000Z'
+
+export function isAnyTime(closesAt: string | Date | null | undefined): boolean {
+  if (!closesAt) return false
+  const d = new Date(closesAt)
+  return !Number.isNaN(d.getTime()) && d.getUTCFullYear() >= 2099
+}
