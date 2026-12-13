@@ -9,6 +9,7 @@
 
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { AnswerFormat } from './cover'
 import {
   ACCENTS, NUMBER_TYPES, CHOICES, cleanAnswer, deadlineFor, inTime, markAttempt, problemStats, topicResults, windowState,
   type AnswerKind, type NumberType, type QuizKey, type Scoring, type WindowState, type ProblemStats, type TopicResult,
@@ -62,6 +63,8 @@ export interface StudentQuizView {
   state: WindowState
   attempt: AttemptStatus
   serverNow: string
+  /** How the problems are answered, for the cover page's instructions. */
+  format: AnswerFormat
   /** In progress only. */
   deadlineAt?: string
   problems?: QuizProblemView[]
@@ -81,6 +84,17 @@ export interface ScoreView {
 }
 
 // ── Small reads ─────────────────────────────────────────────────────────
+
+function answerFormat(keys: { answerKind: string; numberType: NumberType | null }[]): AnswerFormat {
+  const numberTypes: NumberType[] = []
+  let choice = 0
+  for (const k of keys) {
+    if (k.answerKind !== 'number') { choice++; continue }
+    const type = k.numberType || 'integer'
+    if (!numberTypes.includes(type)) numberTypes.push(type)
+  }
+  return { choice, number: keys.length - choice, numberTypes }
+}
 
 function meta(q: Row, problemCount: number): QuizMeta {
   return {
@@ -282,6 +296,7 @@ export async function studentQuizView(db: Db, userId: string, quizId: string, no
     state,
     attempt: attemptStatus(attempt),
     serverNow: now.toISOString(),
+    format: answerFormat(keys),
   }
   if (attempt && !attempt.handed_in_at) {
     const bank = await loadBank(db, keys.map(k => k.bankId!).filter(Boolean))

@@ -15,8 +15,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { CHOICES, isValidNumber } from '@/lib/quiz/core'
 import type { StudentQuizView } from '@/lib/quiz/server'
-import { NUMBER_HINT, QuizProblem, QuizRequestError, accentOf, clock, num, quizFetch, when } from './shared'
+import { NUMBER_HINT, QuizProblem, QuizRequestError, accentOf, clock, quizFetch } from './shared'
 import { QuizScore } from './QuizScore'
+import { QuizCover } from './QuizCover'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 type Answers = Record<number, { answer: string | null; flagged: boolean }>
@@ -42,11 +43,10 @@ function Lobby({ view, onStarted, onReload }: {
   onStarted: (v: StudentQuizView) => void
   onReload: () => void
 }) {
-  const { t, language } = useLanguage()
+  const { t } = useLanguage()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const a = accentOf(view.quiz.accent)
-  const s = view.quiz.scoring
 
   async function start() {
     setBusy(true)
@@ -62,42 +62,20 @@ function Lobby({ view, onStarted, onReload }: {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-lg">
-        <div className={`${a.band} px-6 py-4 text-white`}>
-          {view.quiz.badge && <p className="text-xs font-bold uppercase tracking-widest opacity-90">{view.quiz.badge}</p>}
-          <h1 className="text-2xl font-bold leading-tight">{view.quiz.title}</h1>
-        </div>
-        <div className="px-6 py-6">
-          <div className="flex gap-3 text-center">
-            <div className={`flex-1 rounded-2xl ${a.soft} py-3`}>
-              <p className={`text-2xl font-bold ${a.text}`}>{view.quiz.problemCount}</p>
-              <p className="text-xs text-gray-600">{t('quiz.unitProblems')}</p>
-            </div>
-            <div className={`flex-1 rounded-2xl ${a.soft} py-3`}>
-              <p className={`text-2xl font-bold ${a.text}`}>{view.quiz.minutes}</p>
-              <p className="text-xs text-gray-600">{t('quiz.unitMinutes')}</p>
-            </div>
-          </div>
-          <p className="mt-4 text-sm text-gray-700">
-            {t('quiz.lobbyScoring', { right: num(s.right), blank: num(s.blank), wrong: num(s.wrong) })}
-          </p>
-          <p className="mt-2 text-sm text-gray-700">{t('quiz.lobbyWindow', { date: when(view.closesAt, language) })}</p>
-          <p className="mt-2 text-sm font-semibold text-gray-900">{t('quiz.lobbyClock')}</p>
-
-          {view.state === 'open' ? (
-            <button type="button" onClick={start} disabled={busy}
-              className={`mt-6 w-full rounded-2xl ${a.solid} py-4 text-lg font-bold text-white transition-colors disabled:opacity-60`}>
-              {busy ? '…' : t('quiz.startButton')}
-            </button>
-          ) : (
-            <p className="mt-6 rounded-2xl bg-gray-100 py-4 text-center font-semibold text-gray-600">{t('quiz.closedNow')}</p>
-          )}
-          {failed && <p role="alert" className="mt-3 text-center text-sm text-red-600">{t('status.pageErrorBody')}</p>}
-          <Link href="/quiz" className="mt-4 block text-center text-sm text-gray-500 hover:text-gray-700">{t('quiz.allQuizzes')}</Link>
-        </div>
+    <QuizCover view={view}>
+      <div className="mx-auto max-w-sm">
+        {view.state === 'open' ? (
+          <button type="button" onClick={start} disabled={busy}
+            className={`w-full rounded-2xl ${a.solid} py-4 text-lg font-bold text-white transition-colors disabled:opacity-60`}>
+            {busy ? '…' : t('quiz.startButton')}
+          </button>
+        ) : (
+          <p className="rounded-2xl bg-gray-100 py-4 text-center font-semibold text-gray-600">{t('quiz.closedNow')}</p>
+        )}
+        {failed && <p role="alert" className="mt-3 text-center text-sm text-red-600">{t('status.pageErrorBody')}</p>}
+        <Link href="/quiz" className="mt-4 block text-center text-sm text-gray-500 hover:text-gray-700">{t('quiz.allQuizzes')}</Link>
       </div>
-    </div>
+    </QuizCover>
   )
 }
 
