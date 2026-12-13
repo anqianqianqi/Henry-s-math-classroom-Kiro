@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { ProblemsSwitch } from '@/components/ProblemsSwitch'
 import { PageError, PageSkeleton } from '@/components/ui/PageStatus'
 import type { StudentQuizListItem, TeacherQuizListItem } from '@/lib/quiz/server'
 import { QuizRequestError, accentOf, num, quizFetch, when } from '@/components/quiz/shared'
@@ -60,6 +61,8 @@ export default function QuizListPage() {
         ) : undefined}
       />
       <main className="mx-auto max-w-4xl px-4 py-6">
+        {student && <ProblemsSwitch current="mock"
+          openTests={student.filter(q => q.state === 'open' && q.attempt !== 'handedIn').length} />}
         {teacher ? <TeacherList items={teacher} /> : <StudentList items={student!} />}
       </main>
     </div>
