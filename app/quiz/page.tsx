@@ -13,10 +13,11 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { ProblemsSwitch } from '@/components/ProblemsSwitch'
+import { ProblemsSwitch, waiting } from '@/components/ProblemsSwitch'
 import { PageError, PageSkeleton } from '@/components/ui/PageStatus'
 import type { StudentQuizListItem, TeacherQuizListItem } from '@/lib/quiz/server'
 import { QuizRequestError, accentOf, num, quizFetch, when } from '@/components/quiz/shared'
+import { isAnyTime } from '@/lib/quiz/core'
 
 export default function QuizListPage() {
   const { t } = useLanguage()
@@ -62,7 +63,7 @@ export default function QuizListPage() {
       />
       <main className="mx-auto max-w-4xl px-4 py-6">
         {student && <ProblemsSwitch current="mock"
-          openTests={student.filter(q => q.state === 'open' && q.attempt !== 'handedIn').length} />}
+          openTests={student.filter(waiting).length} />}
         {teacher ? <TeacherList items={teacher} /> : <StudentList items={student!} />}
       </main>
     </div>
@@ -88,7 +89,9 @@ function StudentList({ items }: { items: StudentQuizListItem[] }) {
               <p className="truncate font-semibold text-gray-900">{q.title}</p>
               <p className="text-sm text-gray-500">
                 {t('quiz.summary', { count: q.problemCount, minutes: q.minutes })} ·{' '}
-                {q.state === 'open' ? t('quiz.openUntil', { date: when(q.closesAt, language) }) : t('quiz.closedOn', { date: when(q.closesAt, language) })}
+                {q.state === 'open'
+                  ? (isAnyTime(q.closesAt) ? t('quiz.openAnyTime') : t('quiz.openUntil', { date: when(q.closesAt, language) }))
+                  : t('quiz.closedOn', { date: when(q.closesAt, language) })}
               </p>
             </div>
             {q.score != null && (

@@ -131,3 +131,16 @@ describe('statistics', () => {
     ])
   })
 })
+
+describe('open any time', () => {
+  it('marks a 2099 close as any time and real dates as not', async () => {
+    const { ANY_TIME_CLOSES, isAnyTime, deadlineFor } = await import('@/lib/quiz/core')
+    expect(isAnyTime(ANY_TIME_CLOSES)).toBe(true)
+    expect(isAnyTime('2026-12-20T21:00:00Z')).toBe(false)
+    expect(isAnyTime(null)).toBe(false)
+    expect(isAnyTime('nonsense')).toBe(false)
+    // The student's own clock decides the deadline.
+    const start = new Date('2026-12-13T10:00:00Z')
+    expect(deadlineFor(start, 40, 0, new Date(ANY_TIME_CLOSES)).toISOString()).toBe('2026-12-13T10:40:00.000Z')
+  })
+})

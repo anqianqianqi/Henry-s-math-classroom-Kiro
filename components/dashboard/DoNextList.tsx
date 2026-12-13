@@ -21,6 +21,7 @@ import type { TranslationKey } from '@/lib/i18n/catalog'
 import { raiseVars, type PaperPalette } from '@/lib/ui/paperCard'
 import type { TodoItem, TodoKind, WeekSummary } from '@/lib/dashboard/todo'
 import type { StudentQuizListItem } from '@/lib/quiz/server'
+import { isAnyTime } from '@/lib/quiz/core'
 
 const KIND_LABEL: Record<TodoKind, TranslationKey> = {
   fix: 'dash.todoFix',
@@ -76,7 +77,9 @@ export function DoNextList({
       .then(r => (r.ok ? r.json() : null))
       .then(body => {
         if (cancelled || !body?.quizzes) return
-        setQuizzes((body.quizzes as StudentQuizListItem[]).filter(q => q.state === 'open' && q.attempt !== 'handedIn'))
+        setQuizzes((body.quizzes as StudentQuizListItem[]).filter(q => q.state === 'open' && q.attempt !== 'handedIn'
+          // Open-any-time practice tests wait in Problems > Mock tests instead; started ones still show.
+          && (!isAnyTime(q.closesAt) || q.attempt === 'inProgress')))
       })
       .catch(() => {})
     return () => { cancelled = true }

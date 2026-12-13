@@ -11,6 +11,7 @@ import type { ReactNode } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import type { TranslationKey } from '@/lib/i18n/catalog'
 import { contestName, coverLines } from '@/lib/quiz/cover'
+import { isAnyTime } from '@/lib/quiz/core'
 import type { StudentQuizView } from '@/lib/quiz/server'
 import { num, when } from './shared'
 
@@ -48,6 +49,7 @@ export function QuizCover({ view, children }: { view: StudentQuizView; children:
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   })
   const closes = when(view.closesAt, language)
+  const anyTime = isAnyTime(view.closesAt)
 
   return (
     <div className="min-h-screen bg-gray-100 px-3 py-6 sm:py-10">
@@ -68,7 +70,7 @@ export function QuizCover({ view, children }: { view: StudentQuizView; children:
             <p className="text-5xl font-black leading-none tracking-tight text-gray-900 sm:text-7xl">{name || q.title}</p>
 
             <p className="mt-6 text-lg text-gray-900 sm:text-xl">{today}</p>
-            <p className="text-base text-gray-700 sm:text-lg">{t('quiz.cover.handInBy', { date: closes })}</p>
+            <p className="text-base text-gray-700 sm:text-lg">{anyTime ? t('quiz.cover.anyTime') : t('quiz.cover.handInBy', { date: closes })}</p>
           </div>
         </header>
 
@@ -88,7 +90,7 @@ export function QuizCover({ view, children }: { view: StudentQuizView; children:
               )
             })}
           </ol>
-          <p className="mt-4 pl-6 text-xs leading-snug text-gray-600">{t('quiz.cover.finePrint', { date: closes })}</p>
+          <p className="mt-4 pl-6 text-xs leading-snug text-gray-600">{anyTime ? t('quiz.cover.finePrintAnyTime') : t('quiz.cover.finePrint', { date: closes })}</p>
         </section>
 
         <div className="mt-8">{children}</div>
