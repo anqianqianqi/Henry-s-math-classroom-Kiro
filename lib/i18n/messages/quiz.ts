@@ -6,8 +6,17 @@ export const quiz = {
   'quiz.listEmpty': { en: 'No quizzes right now.', zh: '现在没有测验。' },
   'quiz.openUntil': { en: 'Open until {date}', zh: '开放至 {date}' },
   'quiz.openAnyTime': { en: 'Start any time', zh: '随时可以开始' },
-  'quiz.anyTime': { en: 'Open any time', zh: '随时开放' },
-  'quiz.fieldOpensFrom': { en: 'Available from', zh: '开放时间' },
+  'quiz.whoTakes': { en: 'Who can take it', zh: '谁可以参加' },
+  'quiz.openToAll': { en: 'Open to everyone', zh: '对所有人开放' },
+  'quiz.openToAllHint': {
+    en: 'Every student finds it under Problems → Mock tests and can start it any time. Their clock starts when they press Start.',
+    zh: '所有学生都能在“题目 → 模拟测试”里找到，并随时开始。计时从他们按下开始时算起。',
+  },
+  'quiz.orClasses': { en: 'Or give it to classes, with set times:', zh: '或者布置给班级，并设定时间：' },
+  'quiz.errNeedsOpenSql': {
+    en: 'Open to everyone needs the database update in supabase/migrations/20261225_quiz_open_to_all.sql. Run it, then save again.',
+    zh: '“对所有人开放”需要先运行数据库更新 supabase/migrations/20261225_quiz_open_to_all.sql，然后再保存一次。',
+  },
   'quiz.cover.anyTime': { en: 'Start whenever you are ready', zh: '准备好就可以开始' },
   'quiz.cover.finePrintAnyTime': {
     en: 'Please do not discuss the problems with anyone. Do not communicate with anyone during your test.',

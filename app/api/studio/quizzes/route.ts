@@ -16,6 +16,7 @@
  *              Studio's rating for the Review panel, stored in challenge_review. `basename` is the snapshot name the problem was
  *              uploaded under; upload it first with /api/studio/import.
  *   classes    [{ classId, opensAt, closesAt }]  ISO times
+ *   openToAll  optional boolean: every student may start it any time; left out keeps the quiz's setting
  *
  * POST response: 201 created / 200 updated, { id, created, url, updatedAt }
  * GET                 every quiz: { quizzes: [{ id, title, studioKey, problemCount, classes, handedIn, started, updatedAt }] }
@@ -45,6 +46,7 @@ const SENTENCES: Record<string, string> = {
   badClass: 'A class id is not valid.',
   badWindow: 'Each class needs opensAt before closesAt.',
   badMinutes: 'minutes must be a whole number from 1 to 600.',
+  needsOpenSql: 'Open to everyone needs the database update supabase/migrations/20261225_quiz_open_to_all.sql on the website. Run it, then upload again.',
 }
 
 export async function OPTIONS() {
@@ -144,6 +146,7 @@ async function oneQuiz(db: any, id: string) {
         title: detail.quiz.title,
         templateId: detail.quiz.templateId,
         studioKey: detail.quiz.studioKey,
+        openToAll: detail.quiz.openToAll,
         updatedAt: row?.updated_at ?? null,
         problems: detail.problems.map(p => ({
           bankId: p.bankId, title: p.title, answerKind: p.answerKind, answer: p.answer,
