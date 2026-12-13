@@ -8,6 +8,7 @@
 // model estimate from the wording. Problem Studio sends the levels it already
 // has with each quiz upload (saveStudioReviews), so most rows arrive ready.
 
+import { REVIEW_MODELS, modelList, outputText, responsesWithFallback } from './openaiModels'
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import blueprintJson from './blueprints.json'
@@ -27,7 +28,7 @@ export interface ReviewRecord {
 }
 
 const TOPICS = Object.keys(blueprint.topicFamily)
-const MODEL = () => process.env.OPENAI_REVIEW_MODEL || 'gpt-4.1-mini'
+const MODELS = () => modelList(process.env.OPENAI_REVIEW_MODEL, REVIEW_MODELS)
 const WORKERS = 6
 
 export function testId(test: unknown): string {
@@ -98,24 +99,18 @@ type Estimator = (text: string) => Promise<{ topics: string[]; level: number | n
 export const openAiEstimate: Estimator = async (text) => {
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) throw new Error('OPENAI_API_KEY is missing')
-  const res = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: MODEL(), store: false,
-      input: reviewPrompt(text),
-      text: { format: { type: 'json_schema', name: 'problem_review', strict: true, schema: {
-        type: 'object', additionalProperties: false, required: ['topics', 'level'],
-        properties: {
-          topics: { type: 'array', items: { type: 'string', enum: TOPICS } },
-          level: { type: 'integer', enum: [1, 2, 3, 4, 5, 6] },
-        },
-      } } },
-    }),
-  })
-  const body = await res.json()
-  if (!res.ok) throw new Error(body?.error?.message || `OpenAI returned ${res.status}`)
-  const out = body.output_text || body.output?.flatMap((i: any) => i.content || []).find((c: any) => c.type === 'output_text')?.text
+  const { body } = await responsesWithFallback({
+    store: false,
+    input: reviewPrompt(text),
+    text: { format: { type: 'json_schema', name: 'problem_review', strict: true, schema: {
+      type: 'object', additionalProperties: false, required: ['topics', 'level'],
+      properties: {
+        topics: { type: 'array', items: { type: 'string', enum: TOPICS } },
+        level: { type: 'integer', enum: [1, 2, 3, 4, 5, 6] },
+      },
+    } } },
+  }, MODELS(), { apiKey })
+  const out = outputText(body)
   const data = JSON.parse(out || '{}')
   return { topics: normalizeTopics(data.topics), level: cleanLevel(data.level) }
 }

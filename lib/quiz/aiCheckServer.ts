@@ -9,10 +9,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { SOLVE_SCHEMA, cleanSolve, judge, needsSecondSolve, solvePrompt, type CheckResult, type Solve, type TeacherKey } from './aiCheck'
 import { problemText } from './reviewServer'
 import { QuizError } from './server'
+import { SOLVE_MODELS, modelList, outputText, responsesWithFallback } from './openaiModels'
 
 type Db = SupabaseClient<any>
 
-const MODEL = () => process.env.OPENAI_SOLVE_MODEL || 'gpt-5-mini'
+const MODELS = () => modelList(process.env.OPENAI_SOLVE_MODEL, SOLVE_MODELS)
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024
 
 export type Solver = (input: { text: string; image: string | null }) => Promise<Solve>
@@ -38,19 +39,13 @@ export const openAiSolve: Solver = async ({ text, image }) => {
   if (!apiKey) throw new QuizError('aiOff', 503)
   const content: any[] = [{ type: 'input_text', text: solvePrompt(text, !!image) }]
   if (image) content.push({ type: 'input_image', image_url: image })
-  const res = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: MODEL(), store: false,
-      reasoning: { effort: process.env.OPENAI_SOLVE_EFFORT || 'medium' },
-      input: [{ role: 'user', content }],
-      text: { format: { type: 'json_schema', name: 'quiz_solve', strict: true, schema: SOLVE_SCHEMA } },
-    }),
-  })
-  const body = await res.json()
-  if (!res.ok) throw new Error(body?.error?.message || `OpenAI returned ${res.status}`)
-  const out = body.output_text || body.output?.flatMap((i: any) => i.content || []).find((c: any) => c.type === 'output_text')?.text
+  const { body } = await responsesWithFallback({
+    store: false,
+    reasoning: { effort: process.env.OPENAI_SOLVE_EFFORT || 'medium' },
+    input: [{ role: 'user', content }],
+    text: { format: { type: 'json_schema', name: 'quiz_solve', strict: true, schema: SOLVE_SCHEMA } },
+  }, MODELS(), { apiKey })
+  const out = outputText(body)
   return cleanSolve(JSON.parse(out || '{}'))
 }
 
@@ -94,7 +89,7 @@ export async function checkProblem(db: Db, bankId: string, key: TeacherKey, opts
 
   if (saved && solves.length !== before) {
     const { error: saveErr } = await db.from('quiz_ai_checks').upsert({
-      bank_id: bankId, revision, solves, model: MODEL(), updated_at: new Date().toISOString(),
+      bank_id: bankId, revision, solves, model: MODELS()[0], updated_at: new Date().toISOString(),
     }, { onConflict: 'bank_id' })
     if (saveErr) {
       if (!missingTable(saveErr)) console.error('[quiz/check] save', saveErr)
