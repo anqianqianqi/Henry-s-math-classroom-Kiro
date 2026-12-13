@@ -13,19 +13,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import type { TranslationKey } from '@/lib/i18n/catalog'
 import { createClient } from '@/lib/supabase/client'
-import { CHOICES, NUMBER_TYPES, isValidNumber, type AnswerKind, type NumberType } from '@/lib/quiz/core'
 import type { QuizTemplate, TeacherQuizDetail } from '@/lib/quiz/server'
-import { NUMBER_TYPE_LABEL, QuizRequestError, quizFetch } from './shared'
+import { QuizRequestError, quizFetch } from './shared'
+import { QuizPaper, answerOk, type ProblemDraft } from './QuizPaper'
 import { QuizReview } from './QuizReview'
 
-interface ProblemDraft {
-  bankId: string
-  title: string
-  imageUrl: string | null
-  answerKind: AnswerKind
-  answer: string
-  numberType: NumberType
-}
 interface ClassDraft { classId: string; opensAt: string; closesAt: string }
 interface BankRow { id: string; title: string; description: string | null; image_url: string | null }
 
@@ -33,6 +25,8 @@ const ERRORS: Record<string, TranslationKey> = {
   noTitle: 'quiz.errNoTitle',
   noProblems: 'quiz.errNoProblems',
   missingAnswer: 'quiz.errMissingAnswer',
+  badChoices: 'quiz.errBadChoices',
+  needsChoicesSql: 'quiz.errNeedsChoicesSql',
   badWindow: 'quiz.errBadWindow',
   badMinutes: 'quiz.errBadMinutes',
 }
@@ -69,6 +63,9 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
     answerKind: p.answerKind,
     answer: p.answer,
     numberType: p.numberType || 'integer',
+    choices: p.choices ?? null,
+    description: p.description,
+    henryproblem: p.henryproblem,
   })).filter(p => p.bankId))
   const [windows, setWindows] = useState<ClassDraft[]>(() => (detail?.classes || []).map(c => ({
     classId: c.classId, opensAt: toLocalInput(c.opensAt), closesAt: toLocalInput(c.closesAt),
@@ -97,18 +94,6 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
     setScoring(tpl.scoring)
   }
 
-  function patchProblem(i: number, patch: Partial<ProblemDraft>) {
-    setProblems(prev => prev.map((p, j) => (j === i ? { ...p, ...patch } : p)))
-  }
-  function move(i: number, d: -1 | 1) {
-    setProblems(prev => {
-      const next = [...prev]
-      const j = i + d
-      if (j < 0 || j >= next.length) return prev
-      ;[next[i], next[j]] = [next[j], next[i]]
-      return next
-    })
-  }
 
   async function save() {
     setSaving(true)
@@ -123,6 +108,7 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
       problems: problems.map(p => ({
         bankId: p.bankId, answerKind: p.answerKind, answer: p.answer,
         numberType: p.answerKind === 'number' ? p.numberType : null,
+        choices: p.answerKind === 'choice' ? p.choices : null,
       })),
       classes: windows.filter(w => w.classId).map(w => ({
         classId: w.classId, opensAt: fromLocalInput(w.opensAt), closesAt: fromLocalInput(w.closesAt),
@@ -188,65 +174,11 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
         </div>
       </section>
 
-      {/* ── Problems ── */}
-      <section className="rounded-2xl border border-gray-200 bg-white p-5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-bold text-gray-900">{t('quiz.problemsTitle', { count: problems.length })}</h2>
-          {template && template.problemCount !== problems.length && (
-            <span className="text-xs text-gray-500">{t('quiz.countHint', { count: template.problemCount })}</span>
-          )}
-        </div>
-        <ol className="mt-3 flex flex-col gap-2">
-          {problems.map((p, i) => (
-            <li key={`${p.bankId}-${i}`}
-              className={`flex flex-wrap items-center gap-3 rounded-xl border p-2.5 ${answerOk(p) ? 'border-gray-200' : 'border-red-300 bg-red-50/40'}`}>
-              <span className="w-6 text-center text-sm font-bold text-gray-500">{i + 1}</span>
-              {p.imageUrl
-                // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={p.imageUrl} alt="" className="h-10 w-14 shrink-0 rounded border border-gray-200 object-cover" />
-                : <span className="h-10 w-14 shrink-0 rounded bg-gray-100" />}
-              <span className="min-w-[8rem] flex-1 truncate text-sm font-semibold text-gray-900">{p.title}</span>
-
-              <div className="flex rounded-lg border border-gray-300 p-0.5 text-xs">
-                {(['choice', 'number'] as AnswerKind[]).map(kind => (
-                  <button key={kind} type="button" onClick={() => patchProblem(i, { answerKind: kind, answer: '' })}
-                    className={`rounded-md px-2 py-1 font-semibold ${p.answerKind === kind ? 'bg-gray-900 text-white' : 'text-gray-600'}`}>
-                    {kind === 'choice' ? t('quiz.answerChoice') : t('quiz.answerNumber')}
-                  </button>
-                ))}
-              </div>
-              {p.answerKind === 'choice' ? (
-                <div className="flex gap-1">
-                  {CHOICES.map(c => (
-                    <button key={c} type="button" onClick={() => patchProblem(i, { answer: c })} aria-pressed={p.answer === c}
-                      className={`h-8 w-8 rounded-lg border text-sm font-bold ${p.answer === c ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 text-gray-700'}`}>
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="flex gap-1">
-                  <input value={p.answer} onChange={e => patchProblem(i, { answer: e.target.value })} aria-label={t('quiz.answerNumber')}
-                    className={`w-24 ${input} ${p.answer && !isValidNumber(p.answer, p.numberType) ? 'border-red-400' : ''}`} />
-                  <select value={p.numberType} onChange={e => patchProblem(i, { numberType: e.target.value as NumberType })} className={input}>
-                    {NUMBER_TYPES.map(nt => <option key={nt} value={nt}>{t(NUMBER_TYPE_LABEL[nt])}</option>)}
-                  </select>
-                </div>
-              )}
-              <div className="ml-auto flex gap-1">
-                <button type="button" onClick={() => move(i, -1)} aria-label={t('quiz.moveUp')} className="rounded px-2 py-1 text-gray-500 hover:bg-gray-100">↑</button>
-                <button type="button" onClick={() => move(i, 1)} aria-label={t('quiz.moveDown')} className="rounded px-2 py-1 text-gray-500 hover:bg-gray-100">↓</button>
-                <button type="button" onClick={() => setProblems(prev => prev.filter((_, j) => j !== i))} aria-label={t('quiz.remove')}
-                  className="rounded px-2 py-1 text-gray-500 hover:bg-red-50 hover:text-red-600">✕</button>
-              </div>
-            </li>
-          ))}
-        </ol>
-        <button type="button" onClick={() => setPicking(true)}
-          className="mt-3 rounded-lg border border-dashed border-gray-400 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-          + {t('quiz.addProblems')}
-        </button>
-      </section>
+      {/* ── Problems: the quiz paper ── */}
+      {template && template.problemCount !== problems.length && (
+        <p className="-mb-3 text-xs text-gray-500">{t('quiz.countHint', { count: template.problemCount })}</p>
+      )}
+      <QuizPaper problems={problems} setProblems={setProblems} onAdd={() => setPicking(true)} />
 
       {/* ── Classes ── */}
       <section className="rounded-2xl border border-gray-200 bg-white p-5">
@@ -331,13 +263,8 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
 function newDraft(row: { id: string; title: string; image_url?: string | null }, template: QuizTemplate | null): ProblemDraft {
   return {
     bankId: row.id, title: row.title, imageUrl: row.image_url ?? null,
-    answerKind: template?.answerKind ?? 'choice', answer: '', numberType: template?.numberType ?? 'integer',
+    answerKind: template?.answerKind ?? 'choice', answer: '', numberType: template?.numberType ?? 'integer', choices: null,
   }
-}
-
-function answerOk(p: ProblemDraft): boolean {
-  if (p.answerKind === 'choice') return (CHOICES as readonly string[]).includes(p.answer)
-  return !!p.answer && isValidNumber(p.answer, p.numberType)
 }
 
 /** The bank, searchable, with Add per problem. */

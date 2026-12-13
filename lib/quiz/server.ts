@@ -10,6 +10,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AnswerFormat } from './cover'
+import { cleanChoices, type Choices } from './aiCheck'
 import {
   ACCENTS, NUMBER_TYPES, CHOICES, cleanAnswer, deadlineFor, inTime, markAttempt, problemStats, topicResults, windowState,
   type AnswerKind, type NumberType, type QuizKey, type Scoring, type WindowState, type ProblemStats, type TopicResult,
@@ -43,6 +44,8 @@ export interface QuizProblemView {
   description: string | null
   imageUrl: string | null
   henryproblem: unknown
+  /** A–E text written for this quiz; null when the problem prints its own choices. */
+  choices: Choices | null
 }
 
 export type AttemptStatus = 'none' | 'inProgress' | 'handedIn'
@@ -115,17 +118,27 @@ async function loadQuiz(db: Db, quizId: string): Promise<Row> {
   return data
 }
 
-async function loadKeys(db: Db, quizId: string): Promise<(QuizKey & { bankId: string | null })[]> {
-  const { data, error } = await db.from('quiz_problems')
-    .select('position, bank_id, answer_kind, answer, number_type').eq('quiz_id', quizId).order('position')
+/** Postgres "column does not exist": the choices migration (20261224) has not run yet. */
+const missingColumn = (error: any) => error?.code === '42703' || /choices/.test(error?.message || '') && /does not exist|schema cache/.test(error?.message || '')
+
+type KeyRow = QuizKey & { bankId: string | null; choices: Choices | null }
+
+async function loadKeys(db: Db, quizId: string): Promise<KeyRow[]> {
+  const cols = 'position, bank_id, answer_kind, answer, number_type'
+  let { data, error }: { data: Row[] | null; error: any } = await db.from('quiz_problems').select(`${cols}, choices`).eq('quiz_id', quizId).order('position')
+  if (error && missingColumn(error)) ({ data, error } = await db.from('quiz_problems').select(cols).eq('quiz_id', quizId).order('position'))
   if (error) throw error
-  return ((data || []) as Row[]).map(r => ({
-    position: r.position,
-    bankId: r.bank_id,
-    answerKind: r.answer_kind,
-    answer: r.answer,
-    numberType: r.number_type,
-  }))
+  return ((data || []) as Row[]).map(r => {
+    const c = cleanChoices(r.choices)
+    return {
+      position: r.position,
+      bankId: r.bank_id,
+      answerKind: r.answer_kind,
+      answer: r.answer,
+      numberType: r.number_type,
+      choices: c === 'invalid' ? null : c,
+    }
+  })
 }
 
 async function loadBank(db: Db, ids: string[]): Promise<Map<string, Row>> {
@@ -139,7 +152,7 @@ async function loadBank(db: Db, ids: string[]): Promise<Map<string, Row>> {
   return out
 }
 
-function problemView(key: QuizKey & { bankId: string | null }, bank: Map<string, Row>): QuizProblemView {
+function problemView(key: KeyRow, bank: Map<string, Row>): QuizProblemView {
   const b = key.bankId ? bank.get(key.bankId) : null
   return {
     position: key.position,
@@ -149,6 +162,7 @@ function problemView(key: QuizKey & { bankId: string | null }, bank: Map<string,
     description: b?.description ?? null,
     imageUrl: b?.image_url ?? null,
     henryproblem: b?.henryproblem ?? null,
+    choices: key.answerKind === 'choice' ? key.choices : null,
   }
 }
 
@@ -612,7 +626,8 @@ export interface QuizInput {
   accent?: string
   minutes?: number
   scoring?: Partial<Scoring>
-  problems: { bankId: string; answerKind?: AnswerKind; answer: string; numberType?: NumberType | null }[]
+  /** choices: A–E text for the quiz; undefined keeps what the quiz had for that problem (the Studio never sends it). */
+  problems: { bankId: string; answerKind?: AnswerKind; answer: string; numberType?: NumberType | null; choices?: Choices | null }[]
   classes: { classId: string; opensAt: string; closesAt: string }[]
   studioKey?: string | null
 }
@@ -634,8 +649,15 @@ export function validateQuizInput(input: any): QuizInput | string {
       ? (NUMBER_TYPES.includes(p.numberType) ? p.numberType : 'fraction')
       : null
     const answer = cleanAnswer(typeof p.answer === 'number' ? String(p.answer) : p.answer, kind, type)
-    if (answer == null || answer === 'invalid') return 'missingAnswer'
-    problems.push({ bankId: p.bankId, answerKind: kind, answer, numberType: type })
+    // A blank answer is allowed in a draft (no classes yet), so the AI check can fill it in later.
+    if (answer === 'invalid') return 'missingAnswer'
+    let choices: Choices | null | undefined
+    if (p.choices !== undefined) {
+      const c = cleanChoices(p.choices)
+      if (c === 'invalid') return 'badChoices'
+      choices = kind === 'choice' ? c : null
+    }
+    problems.push({ bankId: p.bankId, answerKind: kind, answer: answer ?? '', numberType: type, ...(choices !== undefined ? { choices } : {}) })
   }
   const classes: QuizInput['classes'] = []
   for (const c of Array.isArray(input.classes) ? input.classes : []) {
@@ -681,6 +703,18 @@ export async function saveQuiz(db: Db, userId: string, input: QuizInput, quizId?
     const { data } = await db.from('quizzes').select('*').eq('studio_key', input.studioKey).maybeSingle()
     existing = data ?? null
   }
+  // A blank answer keeps the one the quiz already has for that problem (set on the
+  // website, perhaps by the AI check); a class can only get a quiz with every answer.
+  const oldKeys = existing ? await loadKeys(db, existing.id) : []
+  const oldBy = new Map(oldKeys.filter(k => k.bankId).map(k => [k.bankId!, k]))
+  const merged = input.problems.map(p => {
+    const old = oldBy.get(p.bankId)
+    if (p.answer || !old?.answer) return p
+    return { ...p, answerKind: old.answerKind, answer: old.answer, numberType: old.numberType,
+      ...(p.choices === undefined && old.choices ? { choices: old.choices } : {}) }
+  })
+  if (input.classes.length && merged.some(p => !p.answer)) throw new QuizError('missingAnswer', 400)
+
   let template: Row | null = null
   if (input.templateId) {
     const { data } = await db.from('quiz_templates').select('*').eq('id', input.templateId).maybeSingle()
@@ -711,18 +745,31 @@ export async function saveQuiz(db: Db, userId: string, input: QuizInput, quizId?
     id = data.id
   }
 
-  // Problems: replace the list.
+  // Problems: replace the list. Choices not sent are kept from the old list, by problem.
+  const oldChoices = new Map<string, Choices>()
+  for (const k of oldKeys) if (k.bankId && k.choices) oldChoices.set(k.bankId, k.choices)
+  const rows = merged.map((p, i) => {
+    const choices = p.choices !== undefined ? p.choices : (p.answerKind || 'choice') === 'choice' ? oldChoices.get(p.bankId) ?? null : null
+    return {
+      quiz_id: id,
+      position: i + 1,
+      bank_id: p.bankId,
+      answer_kind: p.answerKind || 'choice',
+      answer: p.answer,
+      number_type: p.numberType ?? null,
+      ...(choices ? { choices } : {}),
+    }
+  })
   const { error: delErr } = await db.from('quiz_problems').delete().eq('quiz_id', id)
   if (delErr) throw delErr
-  const { error: insErr } = await db.from('quiz_problems').insert(input.problems.map((p, i) => ({
-    quiz_id: id,
-    position: i + 1,
-    bank_id: p.bankId,
-    answer_kind: p.answerKind || 'choice',
-    answer: p.answer,
-    number_type: p.numberType ?? null,
-  })))
-  if (insErr) throw insErr
+  const { error: insErr } = await db.from('quiz_problems').insert(rows)
+  if (insErr) {
+    if (!missingColumn(insErr)) throw insErr
+    // Choices need migration 20261224; save the rest so the quiz is not left empty, then say so.
+    const { error: retry } = await db.from('quiz_problems').insert(rows.map(({ choices: _c, ...r }: Row) => r))
+    if (retry) throw retry
+    throw new QuizError('needsChoicesSql', 409)
+  }
 
   // Classes: replace the list.
   const { error: delC } = await db.from('quiz_classes').delete().eq('quiz_id', id)
