@@ -55,6 +55,8 @@ export const common = {
   // The student navigation bar (components/StudentNav.tsx): short words, one per tab.
   'nav.home': { en: 'Home', zh: '主页' },
   'nav.problems': { en: 'Problems', zh: '题目' },
+  'nav.dailyProblems': { en: 'Daily problems', zh: '每日题目' },
+  'nav.mockTests': { en: 'Mock tests', zh: '模拟测试' },
   'nav.ask': { en: 'Ask', zh: '提问' },
   'nav.progress': { en: 'Progress', zh: '进度' },
   'nav.me': { en: 'Me', zh: '我的' },

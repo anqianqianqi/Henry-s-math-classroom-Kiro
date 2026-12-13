@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/Card'
 import { runSchedulerForClass } from '@/lib/scheduler'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { ProblemsSwitch } from '@/components/ProblemsSwitch'
 import { schoolDateString, schoolDateOffset } from '@/lib/utils/timezone'
 import { BankPicker } from '@/components/challenges/BankPicker'
 
@@ -820,6 +821,7 @@ export default function ChallengesPage() {
       />
 
       <main className="max-w-6xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+        {!isTeacher && <ProblemsSwitch current="daily" />}
         {/* Filters and Search */}
         {challenges.length > 0 && (
           <Card className="mb-6">

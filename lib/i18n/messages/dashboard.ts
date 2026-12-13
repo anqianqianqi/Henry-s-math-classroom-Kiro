@@ -131,7 +131,7 @@ export const dashboard = {
   'dash.sectionProgress': { en: 'My progress', zh: '我的进度' },
   'dash.studyCurveHint': { en: 'How you are doing in each topic. Tap a topic to see its problems.', zh: '你在每个主题上的表现，点一个主题查看它的题目。' },
   'dash.sectionRewards': { en: 'Rewards & pet', zh: '奖励和宠物' },
-  'dash.purposeChallenges': { en: 'Every problem your teacher has set you', zh: '老师布置给你的所有题目' },
+  'dash.purposeChallenges': { en: 'Every problem your teacher has set you, and mock tests', zh: '老师布置给你的所有题目和模拟测试' },
   'dash.purposeClasses': { en: 'Your classes, materials and homework', zh: '你的班级、资料和作业' },
   'dash.purposeExplore': { en: 'Find and join more classes', zh: '查找并加入更多班级' },
   'dash.purposeBubble': { en: 'Ask a question, or answer one to earn TA points', zh: '提问，或回答别人的问题赚助教积分' },
