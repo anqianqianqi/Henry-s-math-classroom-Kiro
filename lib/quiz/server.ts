@@ -13,7 +13,7 @@ import { answerFormat } from './cover'
 import type { AnswerFormat } from './cover'
 import { cleanChoices, type Choices } from './aiCheck'
 import {
-  ACCENTS, NUMBER_TYPES, CHOICES, cleanAnswer, deadlineFor, inTime, markAttempt, problemStats, topicResults, windowState,
+  ACCENTS, ANY_TIME_CLOSES, NUMBER_TYPES, CHOICES, cleanAnswer, deadlineFor, inTime, markAttempt, problemStats, topicResults, windowState,
   type AnswerKind, type NumberType, type QuizKey, type Scoring, type WindowState, type ProblemStats, type TopicResult,
 } from './core'
 
@@ -35,6 +35,8 @@ export interface QuizMeta {
   minutes: number
   problemCount: number
   scoring: Scoring
+  /** Every student may start it any time, in a class or not (migration 20261225). */
+  openToAll: boolean
 }
 
 export interface QuizProblemView {
@@ -99,7 +101,20 @@ function meta(q: Row, problemCount: number): QuizMeta {
     minutes: q.minutes,
     problemCount,
     scoring: { right: Number(q.points_right), blank: Number(q.points_blank), wrong: Number(q.points_wrong) },
+    openToAll: !!q.open_to_all,
   }
+}
+
+/** The window an open-to-everyone quiz has: from when it was made, never closing. */
+function openWindow(q: Row): Row {
+  return { quiz_id: q.id, opens_at: q.created_at || new Date(0).toISOString(), closes_at: ANY_TIME_CLOSES }
+}
+
+/** Quizzes open to every student. Empty until migration 20261225 adds the column. */
+async function openQuizzes(db: Db): Promise<Row[]> {
+  const { data, error } = await db.from('quizzes').select('*').eq('open_to_all', true)
+  if (error) return []
+  return (data || []) as Row[]
 }
 
 async function loadQuiz(db: Db, quizId: string): Promise<Row> {
@@ -171,6 +186,8 @@ async function tagNames(db: Db, tagIds: string[], lang: Lang): Promise<Record<st
 
 /** The student's classes that have this quiz, latest closing first. */
 async function studentWindow(db: Db, userId: string, quizId: string): Promise<Row> {
+  const quiz = await loadQuiz(db, quizId)
+  if (quiz.open_to_all) return openWindow(quiz)
   const { data: members } = await db.from('class_members').select('class_id').eq('user_id', userId)
   const classIds = [...new Set(((members || []) as Row[]).map(m => m.class_id))]
   if (classIds.length === 0) throw new QuizError('notFound', 404)
@@ -245,13 +262,16 @@ export async function sweepExpired(db: Db, now = new Date()): Promise<number> {
 export async function studentQuizList(db: Db, userId: string, now = new Date()): Promise<StudentQuizListItem[]> {
   const { data: members } = await db.from('class_members').select('class_id').eq('user_id', userId)
   const classIds = [...new Set(((members || []) as Row[]).map(m => m.class_id))]
-  if (classIds.length === 0) return []
-  const { data: windows } = await db.from('quiz_classes').select('quiz_id, opens_at, closes_at').in('class_id', classIds)
+  const { data: windows } = classIds.length
+    ? await db.from('quiz_classes').select('quiz_id, opens_at, closes_at').in('class_id', classIds)
+    : { data: [] as Row[] }
   const byQuiz = new Map<string, Row>()
   for (const w of (windows || []) as Row[]) {
     const prev = byQuiz.get(w.quiz_id)
     if (!prev || w.closes_at > prev.closes_at) byQuiz.set(w.quiz_id, w)
   }
+  // Open to everyone wins over a class's dated window.
+  for (const q of await openQuizzes(db)) byQuiz.set(q.id, openWindow(q))
   const quizIds = [...byQuiz.keys()]
   if (quizIds.length === 0) return []
   const [{ data: quizzes }, { data: counts }, { data: attempts }] = await Promise.all([
@@ -621,6 +641,8 @@ export interface QuizInput {
   problems: { bankId: string; answerKind?: AnswerKind; answer: string; numberType?: NumberType | null; choices?: Choices | null }[]
   classes: { classId: string; opensAt: string; closesAt: string }[]
   studioKey?: string | null
+  /** undefined keeps what the quiz had. */
+  openToAll?: boolean
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -673,6 +695,7 @@ export function validateQuizInput(input: any): QuizInput | string {
     problems,
     classes,
     studioKey: typeof input.studioKey === 'string' && input.studioKey.trim() ? input.studioKey.trim().slice(0, 200) : null,
+    ...(typeof input.openToAll === 'boolean' ? { openToAll: input.openToAll } : {}),
   }
 }
 
@@ -704,7 +727,8 @@ export async function saveQuiz(db: Db, userId: string, input: QuizInput, quizId?
     return { ...p, answerKind: old.answerKind, answer: old.answer, numberType: old.numberType,
       ...(p.choices === undefined && old.choices ? { choices: old.choices } : {}) }
   })
-  if (input.classes.length && merged.some(p => !p.answer)) throw new QuizError('missingAnswer', 400)
+  const openToAll = input.openToAll ?? !!(existing as Row | null)?.open_to_all
+  if ((input.classes.length || openToAll) && merged.some(p => !p.answer)) throw new QuizError('missingAnswer', 400)
 
   let template: Row | null = null
   if (input.templateId) {
@@ -724,15 +748,20 @@ export async function saveQuiz(db: Db, userId: string, input: QuizInput, quizId?
     studio_key: input.studioKey ?? (base as Row).studio_key ?? null,
     updated_at: new Date().toISOString(),
   }
+  // Only written when it is on or changing, so saving works before migration 20261225.
+  if (openToAll || (existing as Row | null)?.open_to_all) row.open_to_all = openToAll
 
+  // Open to everyone needs migration 20261225; say so rather than fail with a database error.
+  const noOpenColumn = (error: any) => 'open_to_all' in row && (error?.code === '42703' || error?.code === 'PGRST204'
+    || /open_to_all/.test(error?.message || ''))
   let id: string
   if (existing) {
     id = existing.id
     const { error } = await db.from('quizzes').update(row).eq('id', id)
-    if (error) throw error
+    if (error) throw noOpenColumn(error) ? new QuizError('needsOpenSql', 409) : error
   } else {
     const { data, error } = await db.from('quizzes').insert({ ...row, created_by: userId }).select('id').single()
-    if (error) throw error
+    if (error) throw noOpenColumn(error) ? new QuizError('needsOpenSql', 409) : error
     id = data.id
   }
 

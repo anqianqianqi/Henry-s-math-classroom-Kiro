@@ -241,3 +241,28 @@ describe('blank answers from the Studio', () => {
     expect(db.tables.quiz_classes.filter((c: any) => c.quiz_id === id)).toHaveLength(1)
   })
 })
+
+describe('open to everyone', () => {
+  it('lets a student in no class see and start it any time, with their own clock', async () => {
+    const db = setup()
+    const input = validateQuizInput({
+      title: 'Practice', minutes: 30, openToAll: true,
+      problems: [{ bankId: B1, answerKind: 'choice', answer: 'A' }], classes: [],
+    })
+    if (typeof input === 'string') throw new Error(input)
+    const { id } = await saveQuiz(db, T, input)
+    const list = await studentQuizList(db, OUT, at('05:00:00'))
+    expect(list.map(q => q.id)).toEqual([id])
+    expect(list[0].state).toBe('open')
+    expect(list[0].openToAll).toBe(true)
+    const started = await startQuiz(db, OUT, id, at('05:00:00'))
+    expect(started.deadlineAt).toBe(at('05:30:00').toISOString())
+  })
+
+  it('refuses blank answers when open to everyone', async () => {
+    const db = setup()
+    const input = validateQuizInput({ title: 'P', openToAll: true, problems: [{ bankId: B1, answer: '' }], classes: [] })
+    if (typeof input === 'string') throw new Error(input)
+    await expect(saveQuiz(db, T, input)).rejects.toMatchObject({ code: 'missingAnswer' })
+  })
+})

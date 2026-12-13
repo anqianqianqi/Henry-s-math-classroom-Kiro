@@ -124,7 +124,8 @@ function TeacherList({ items }: { items: TeacherQuizListItem[] }) {
                 <p className="truncate font-semibold text-gray-900">{q.title}</p>
                 <p className="text-sm text-gray-500">{t('quiz.summary', { count: q.problemCount, minutes: q.minutes })}</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
-                  {q.classes.length === 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">{t('quiz.stateNone')}</span>}
+                  {q.openToAll && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">{t('quiz.openToAll')}</span>}
+                  {!q.openToAll && q.classes.length === 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">{t('quiz.stateNone')}</span>}
                   {q.classes.map(c => (
                     <span key={c.classId} className={`rounded-full px-2 py-0.5 text-xs ${stateCls[c.state]}`}
                       title={`${when(c.opensAt, language)} – ${when(c.closesAt, language)}`}>

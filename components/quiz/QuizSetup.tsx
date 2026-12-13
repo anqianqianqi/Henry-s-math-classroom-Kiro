@@ -14,12 +14,11 @@ import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import type { TranslationKey } from '@/lib/i18n/catalog'
 import { createClient } from '@/lib/supabase/client'
 import type { QuizTemplate, TeacherQuizDetail } from '@/lib/quiz/server'
-import { ANY_TIME_CLOSES, isAnyTime } from '@/lib/quiz/core'
 import { QuizRequestError, quizFetch } from './shared'
 import { QuizPaper, answerOk, type ProblemDraft } from './QuizPaper'
 import { QuizReview } from './QuizReview'
 
-interface ClassDraft { classId: string; opensAt: string; closesAt: string; anyTime: boolean }
+interface ClassDraft { classId: string; opensAt: string; closesAt: string }
 interface BankRow { id: string; title: string; description: string | null; image_url: string | null }
 
 const ERRORS: Record<string, TranslationKey> = {
@@ -28,6 +27,7 @@ const ERRORS: Record<string, TranslationKey> = {
   missingAnswer: 'quiz.errMissingAnswer',
   badChoices: 'quiz.errBadChoices',
   needsChoicesSql: 'quiz.errNeedsChoicesSql',
+  needsOpenSql: 'quiz.errNeedsOpenSql',
   badWindow: 'quiz.errBadWindow',
   badMinutes: 'quiz.errBadMinutes',
 }
@@ -68,8 +68,9 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
     description: p.description,
     henryproblem: p.henryproblem,
   })).filter(p => p.bankId))
+  const [openToAll, setOpenToAll] = useState(detail?.quiz.openToAll ?? false)
   const [windows, setWindows] = useState<ClassDraft[]>(() => (detail?.classes || []).map(c => ({
-    classId: c.classId, opensAt: toLocalInput(c.opensAt), closesAt: toLocalInput(c.closesAt), anyTime: isAnyTime(c.closesAt),
+    classId: c.classId, opensAt: toLocalInput(c.opensAt), closesAt: toLocalInput(c.closesAt)
   })))
   const [picking, setPicking] = useState(false)
   const [reviewing, setReviewing] = useState(false)
@@ -111,9 +112,9 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
         numberType: p.answerKind === 'number' ? p.numberType : null,
         choices: p.answerKind === 'choice' ? p.choices : null,
       })),
-      classes: windows.filter(w => w.classId).map(w => ({
-        classId: w.classId, opensAt: fromLocalInput(w.opensAt),
-        closesAt: w.anyTime ? ANY_TIME_CLOSES : fromLocalInput(w.closesAt),
+      openToAll,
+      classes: openToAll ? [] : windows.filter(w => w.classId).map(w => ({
+        classId: w.classId, opensAt: fromLocalInput(w.opensAt), closesAt: fromLocalInput(w.closesAt),
       })),
     }
     try {
@@ -184,7 +185,17 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
 
       {/* ── Classes ── */}
       <section className="rounded-2xl border border-gray-200 bg-white p-5">
-        <h2 className="font-bold text-gray-900">{t('quiz.fieldClasses')}</h2>
+        <h2 className="font-bold text-gray-900">{t('quiz.whoTakes')}</h2>
+        <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3 hover:bg-gray-50">
+          <input type="checkbox" checked={openToAll} onChange={e => setOpenToAll(e.target.checked)}
+            className="mt-0.5 h-5 w-5 accent-primary-600" />
+          <span>
+            <span className="block font-semibold text-gray-900">{t('quiz.openToAll')}</span>
+            <span className="block text-sm text-gray-600">{t('quiz.openToAllHint')}</span>
+          </span>
+        </label>
+        {!openToAll && <p className="mt-4 text-sm font-semibold text-gray-700">{t('quiz.orClasses')}</p>}
+        {!openToAll && <>
         <div className="mt-3 flex flex-col gap-3">
           {windows.map((w, i) => (
             <div key={i} className="flex flex-wrap items-end gap-3">
@@ -196,36 +207,26 @@ export function QuizSetup({ detail, onSaved }: { detail: TeacherQuizDetail | nul
                   {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
-              <label className="flex items-center gap-2 pb-2 text-sm font-semibold text-gray-700">
-                <input type="checkbox" checked={w.anyTime}
-                  onChange={e => setWindows(prev => prev.map((x, j) => (j === i ? {
-                    ...x, anyTime: e.target.checked,
-                    // Back to a dated window: start from today's default rather than 2099.
-                    ...(!e.target.checked && isAnyTime(fromLocalInput(x.closesAt)) ? { closesAt: defaultWindow().closesAt } : {}),
-                  } : x)))} />
-                {t('quiz.anyTime')}
-              </label>
               <label className="text-xs font-semibold text-gray-600">
-                {w.anyTime ? t('quiz.fieldOpensFrom') : t('quiz.fieldOpens')}
+                {t('quiz.fieldOpens')}
                 <input type="datetime-local" value={w.opensAt} className={`mt-1 block ${input}`}
                   onChange={e => setWindows(prev => prev.map((x, j) => (j === i ? { ...x, opensAt: e.target.value } : x)))} />
               </label>
-              {!w.anyTime && (
-                <label className="text-xs font-semibold text-gray-600">
-                  {t('quiz.fieldCloses')}
-                  <input type="datetime-local" value={w.closesAt} className={`mt-1 block ${input}`}
-                    onChange={e => setWindows(prev => prev.map((x, j) => (j === i ? { ...x, closesAt: e.target.value } : x)))} />
-                </label>
-              )}
+              <label className="text-xs font-semibold text-gray-600">
+                {t('quiz.fieldCloses')}
+                <input type="datetime-local" value={w.closesAt} className={`mt-1 block ${input}`}
+                  onChange={e => setWindows(prev => prev.map((x, j) => (j === i ? { ...x, closesAt: e.target.value } : x)))} />
+              </label>
               <button type="button" onClick={() => setWindows(prev => prev.filter((_, j) => j !== i))}
                 className="pb-2 text-sm text-gray-500 hover:text-red-600">{t('quiz.remove')}</button>
             </div>
           ))}
         </div>
-        <button type="button" onClick={() => setWindows(prev => [...prev, { classId: '', ...defaultWindow(), anyTime: false }])}
+        <button type="button" onClick={() => setWindows(prev => [...prev, { classId: '', ...defaultWindow() }])}
           className="mt-3 rounded-lg border border-dashed border-gray-400 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
           + {t('quiz.addClass')}
         </button>
+        </>}
       </section>
 
       {/* ── Save ── */}
