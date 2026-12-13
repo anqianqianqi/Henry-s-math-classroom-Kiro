@@ -207,6 +207,7 @@ export const quiz = {
   'quiz.previewBadge': { en: 'Preview', zh: '预览' },
   'quiz.previewExit': { en: 'Exit preview', zh: '退出预览' },
   'quiz.previewNothingSaved': { en: 'Preview only: nothing is saved and students see no change.', zh: '仅为预览：不会保存任何内容，学生也看不到变化。' },
+  'quiz.watermark': { en: "Henry's Math", zh: "Henry's 数学" },
   'quiz.previewAgain': { en: 'Try again', zh: '再试一次' },
   'quiz.fieldTitle': { en: 'Title', zh: '标题' },
   'quiz.fieldTemplate': { en: 'Template', zh: '模板' },

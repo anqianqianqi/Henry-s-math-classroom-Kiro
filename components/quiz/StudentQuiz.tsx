@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { CHOICES, isValidNumber } from '@/lib/quiz/core'
 import type { StudentQuizView } from '@/lib/quiz/server'
-import { NUMBER_HINT, QuizProblem, QuizRequestError, accentOf, clock, quizFetch } from './shared'
+import { NUMBER_HINT, QuizRequestError, TestProblem, accentOf, clock, quizFetch } from './shared'
 import { QuizScore } from './QuizScore'
 import { QuizCover } from './QuizCover'
 import { MathText } from '@/lib/mathtext'
@@ -261,7 +261,7 @@ export function TakeQuiz({ view, onDone, preview }: { view: StudentQuizView; onD
 
       <main className="mx-auto max-w-3xl px-4 pt-4">
         <p className="mb-2 text-sm text-gray-500">{t('quiz.problemOf', { n: index + 1, total })}</p>
-        <QuizProblem problem={problem} />
+        <TestProblem problem={problem} number={index + 1} />
 
         {/* ── Answer ── */}
         <div className="mt-5">
