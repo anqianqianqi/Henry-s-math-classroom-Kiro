@@ -18,6 +18,7 @@ import type { StudentQuizView } from '@/lib/quiz/server'
 import { NUMBER_HINT, QuizProblem, QuizRequestError, accentOf, clock, quizFetch } from './shared'
 import { QuizScore } from './QuizScore'
 import { QuizCover } from './QuizCover'
+import { MathText } from '@/lib/mathtext'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 type Answers = Record<number, { answer: string | null; flagged: boolean }>
@@ -239,7 +240,21 @@ function TakeQuiz({ view, onDone }: { view: StudentQuizView; onDone: () => void 
 
         {/* ── Answer ── */}
         <div className="mt-5">
-          {problem.answerKind === 'choice' ? (
+          {problem.answerKind === 'choice' && problem.choices ? (
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t('quiz.answerLabel')}>
+              {CHOICES.map(c => {
+                const on = current.answer === c
+                return (
+                  <button key={c} type="button" role="radio" aria-checked={on}
+                    onClick={() => setAnswer(on ? null : c)}
+                    className={`flex items-center gap-3 rounded-2xl border-2 px-3 py-2.5 text-left transition-colors ${on ? `${a.ring} ${a.soft} ring-2` : 'border-gray-300 bg-white hover:border-gray-400'}`}>
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg font-bold ${on ? `${a.solid} text-white` : 'bg-gray-100 text-gray-800'}`}>{c}</span>
+                    <MathText text={problem.choices![c]} className="text-base text-gray-900" />
+                  </button>
+                )
+              })}
+            </div>
+          ) : problem.answerKind === 'choice' ? (
             <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label={t('quiz.answerLabel')}>
               {CHOICES.map(c => {
                 const on = current.answer === c

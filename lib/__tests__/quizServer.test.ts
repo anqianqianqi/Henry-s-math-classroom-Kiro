@@ -56,9 +56,11 @@ async function makeQuiz(db: any) {
 }
 
 describe('validateQuizInput', () => {
-  it('refuses a problem with no answer, or the wrong kind of number', () => {
+  it('refuses a blank answer once classes are set, or the wrong kind of number', () => {
     const base = { title: 'Q', problems: [{ bankId: B1, answer: '' }], classes: [] }
-    expect(validateQuizInput(base)).toBe('missingAnswer')
+    // A draft with no classes may keep blank answers for the AI check to fill.
+    expect(typeof validateQuizInput(base)).toBe('object')
+    expect(validateQuizInput({ ...base, classes: [{ classId: CLASS, opensAt: '2026-12-12T00:00:00Z', closesAt: '2026-12-12T09:00:00Z' }] })).toBe('missingAnswer')
     expect(validateQuizInput({ ...base, problems: [{ bankId: B1, answerKind: 'number', numberType: 'aime', answer: '1000' }] })).toBe('missingAnswer')
     expect(validateQuizInput({ ...base, problems: [{ bankId: B1, answer: 'C' }], classes: [{ classId: CLASS, opensAt: '2026-12-12T10:00:00Z', closesAt: '2026-12-12T09:00:00Z' }] })).toBe('badWindow')
     expect(validateQuizInput({ ...base, title: ' ' })).toBe('noTitle')
@@ -176,5 +178,39 @@ describe('a student taking a quiz', () => {
     })
     await saveQuiz(db, T, fixed as any, quizId)
     expect(db.tables.quiz_attempts[0].right_count).toBe(1)
+  })
+})
+
+describe('written A–E choices', () => {
+  it('saves them, shows them to students, and keeps them when the Studio sends the quiz again', async () => {
+    const db: any = setup()
+    const choices = { A: '10', B: '12', C: '14', D: '15', E: '18' }
+    const first = validateQuizInput({
+      title: 'Q', studioKey: 'studio-1',
+      problems: [{ bankId: B1, answerKind: 'choice', answer: 'B', choices }, { bankId: B2, answerKind: 'choice', answer: 'A' }],
+      classes: [{ classId: CLASS, opensAt: '2026-12-12T00:00:00Z', closesAt: '2026-12-12T12:00:00Z' }],
+    })
+    if (typeof first === 'string') throw new Error(first)
+    const { id } = await saveQuiz(db, T, first)
+    expect(db.tables.quiz_problems.find((r: any) => r.bank_id === B1).choices).toEqual(choices)
+
+    // The Studio never sends choices: they stay.
+    const again = validateQuizInput({
+      title: 'Q', studioKey: 'studio-1',
+      problems: [{ bankId: B2, answerKind: 'choice', answer: 'A' }, { bankId: B1, answerKind: 'choice', answer: 'B' }],
+      classes: [{ classId: CLASS, opensAt: '2026-12-12T00:00:00Z', closesAt: '2026-12-12T12:00:00Z' }],
+    })
+    if (typeof again === 'string') throw new Error(again)
+    await saveQuiz(db, T, again)
+    expect(db.tables.quiz_problems.find((r: any) => r.bank_id === B1).choices).toEqual(choices)
+
+    await startQuiz(db, AMY, id, at('01:00:00'))
+    const view = await studentQuizView(db, AMY, id, at('01:01:00'))
+    expect(view.problems![1].choices).toEqual(choices)
+    expect(view.problems![0].choices).toBeNull()
+  })
+
+  it('refuses a choice with no text', () => {
+    expect(validateQuizInput({ title: 'Q', classes: [], problems: [{ bankId: B1, answer: 'A', choices: { A: '1', B: '', C: '3', D: '4', E: '5' } }] })).toBe('badChoices')
   })
 })
