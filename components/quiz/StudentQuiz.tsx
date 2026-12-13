@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { CHOICES, isValidNumber } from '@/lib/quiz/core'
 import type { StudentQuizView } from '@/lib/quiz/server'
-import { NUMBER_HINT, QuizProblem, QuizRequestError, accentOf, clock, quizFetch } from './shared'
+import { NUMBER_HINT, QuizRequestError, TestProblem, accentOf, clock, quizFetch } from './shared'
 import { QuizScore } from './QuizScore'
 import { QuizCover } from './QuizCover'
 import { MathText } from '@/lib/mathtext'
@@ -84,7 +84,13 @@ function Lobby({ view, onStarted, onReload }: {
 
 interface Pending { answer?: string | null; flagged?: boolean; seconds?: number }
 
-function TakeQuiz({ view, onDone }: { view: StudentQuizView; onDone: () => void }) {
+/** A teacher trying the quiz as a student: nothing is sent, and handing in shows the answers given. */
+export interface PreviewMode {
+  onFinish: (answers: Record<number, string | null>) => void
+  onExit: () => void
+}
+
+export function TakeQuiz({ view, onDone, preview }: { view: StudentQuizView; onDone: () => void; preview?: PreviewMode }) {
   const { t } = useLanguage()
   const problems = view.problems!
   const total = problems.length
@@ -106,7 +112,13 @@ function TakeQuiz({ view, onDone }: { view: StudentQuizView; onDone: () => void 
   const enteredAt = useRef(Date.now())
   const stopped = useRef(false)
 
+  const answersRef = useRef<Answers>(answers)
+  answersRef.current = answers
+  const previewRef = useRef(preview)
+  previewRef.current = preview
+
   const flush = useCallback(async () => {
+    if (previewRef.current) { pending.current = {}; return }
     if (flushing.current || stopped.current) return
     flushing.current = true
     try {
@@ -154,6 +166,13 @@ function TakeQuiz({ view, onDone }: { view: StudentQuizView; onDone: () => void 
 
   const finish = useCallback(async (reason: 'timeUp' | 'handIn') => {
     if (stopped.current && reason === 'handIn') return
+    if (previewRef.current) {
+      stopped.current = true
+      const given: Record<number, string | null> = {}
+      for (const [k, v] of Object.entries(answersRef.current)) given[Number(k)] = v.answer
+      previewRef.current.onFinish(given)
+      return
+    }
     await flush()
     stopped.current = true
     try { await quizFetch(`/api/quiz/${view.quiz.id}/hand-in`, { method: 'POST' }) } catch { /* the server closes it anyway */ }
@@ -222,6 +241,12 @@ function TakeQuiz({ view, onDone }: { view: StudentQuizView; onDone: () => void 
             {view.quiz.badge && <p className={`text-[10px] font-bold uppercase tracking-widest ${a.text}`}>{view.quiz.badge}</p>}
             <p className="truncate font-semibold text-gray-900">{view.quiz.title}</p>
           </div>
+          {preview && (
+            <button type="button" onClick={preview.onExit} title={t('quiz.previewExit')}
+              className="rounded-full bg-gray-900 px-3 py-1 text-xs font-semibold text-white hover:bg-gray-700">
+              {t('quiz.previewBadge')} ✕
+            </button>
+          )}
           <LanguageSwitcher inline />
           <div role="timer" aria-label={t('quiz.timeLeft')}
             className={`rounded-xl border px-3 py-1.5 font-mono text-lg font-bold tabular-nums ${urgent}`}>
@@ -236,7 +261,7 @@ function TakeQuiz({ view, onDone }: { view: StudentQuizView; onDone: () => void 
 
       <main className="mx-auto max-w-3xl px-4 pt-4">
         <p className="mb-2 text-sm text-gray-500">{t('quiz.problemOf', { n: index + 1, total })}</p>
-        <QuizProblem problem={problem} />
+        <TestProblem problem={problem} number={index + 1} />
 
         {/* ── Answer ── */}
         <div className="mt-5">

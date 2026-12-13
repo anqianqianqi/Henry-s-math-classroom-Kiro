@@ -9,6 +9,7 @@
 
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { answerFormat } from './cover'
 import type { AnswerFormat } from './cover'
 import { cleanChoices, type Choices } from './aiCheck'
 import {
@@ -88,16 +89,6 @@ export interface ScoreView {
 
 // ── Small reads ─────────────────────────────────────────────────────────
 
-function answerFormat(keys: { answerKind: string; numberType: NumberType | null }[]): AnswerFormat {
-  const numberTypes: NumberType[] = []
-  let choice = 0
-  for (const k of keys) {
-    if (k.answerKind !== 'number') { choice++; continue }
-    const type = k.numberType || 'integer'
-    if (!numberTypes.includes(type)) numberTypes.push(type)
-  }
-  return { choice, number: keys.length - choice, numberTypes }
-}
 
 function meta(q: Row, problemCount: number): QuizMeta {
   return {

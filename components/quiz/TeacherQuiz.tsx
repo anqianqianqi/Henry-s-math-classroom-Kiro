@@ -10,12 +10,13 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { BLANK } from '@/lib/quiz/core'
 import type { TeacherQuizDetail, TeacherStudentRow } from '@/lib/quiz/server'
 import { QuizSetup } from './QuizSetup'
+import { QuizPreview } from './QuizPreview'
 import { accentOf, clock, num, quizFetch } from './shared'
 
 type Tab = 'setup' | 'live' | 'results'
@@ -24,6 +25,9 @@ export function TeacherQuiz({ detail, onReload }: { detail: TeacherQuizDetail; o
   const { t } = useLanguage()
   const anyTaken = detail.students.some(s => s.status !== 'none')
   const [tab, setTab] = useState<Tab>(anyTaken ? 'results' : 'setup')
+  // ?preview=1 (the Studio's "Preview as student") opens straight into the student view.
+  const params = useSearchParams()
+  const [previewing, setPreviewing] = useState(params?.get('preview') === '1')
 
   // Live keeps itself current.
   useEffect(() => {
@@ -39,6 +43,8 @@ export function TeacherQuiz({ detail, onReload }: { detail: TeacherQuizDetail; o
   ]
   const a = accentOf(detail.quiz.accent)
 
+  if (previewing) return <QuizPreview detail={detail} onExit={() => setPreviewing(false)} />
+
   return (
     <div className="min-h-screen bg-gray-50 pb-24">
       <PageHeader breadcrumbs={[{ label: t('quiz.title'), href: '/quiz' }, { label: detail.quiz.title }]} maxWidth="max-w-5xl" />
@@ -51,6 +57,10 @@ export function TeacherQuiz({ detail, onReload }: { detail: TeacherQuizDetail; o
               {x.label}
             </button>
           ))}
+          <button type="button" onClick={() => setPreviewing(true)} disabled={!detail.problems.length}
+            className="mb-1.5 ml-auto rounded-full border border-gray-300 bg-white px-3 py-1 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40">
+            {t('quiz.previewButton')}
+          </button>
         </div>
         {tab === 'setup' && <QuizSetup detail={detail} onSaved={onReload} />}
         {tab === 'live' && <Live detail={detail} onReload={onReload} />}

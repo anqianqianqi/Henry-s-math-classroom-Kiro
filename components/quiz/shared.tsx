@@ -10,6 +10,7 @@ import { HenryProblemSheet } from '@/components/HenryProblemSheet'
 import { MathText } from '@/lib/mathtext'
 import type { TranslationKey } from '@/lib/i18n/catalog'
 import type { NumberType } from '@/lib/quiz/core'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
 
 /** Tailwind classes per template accent; full strings so the build keeps them. */
 export const ACCENT_STYLE: Record<string, { band: string; soft: string; ring: string; text: string; solid: string }> = {
@@ -89,6 +90,43 @@ export function QuizProblem({ problem }: { problem: ProblemLike }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={problem.imageUrl} alt={problem.title} className="mt-3 max-h-96 w-auto rounded border border-gray-200" />
       )}
+    </div>
+  )
+}
+
+/**
+ * The problem as a contest paper prints it, for the timed quiz: no worksheet
+ * banner, title, score or tags, only the wording in the reader's language
+ * (EN / 中文 in the top bar switches it) and the diagram, over a faint
+ * "Henry's Math" watermark.
+ */
+export function TestProblem({ problem, number }: { problem: ProblemLike; number: number }) {
+  const { language, t } = useLanguage()
+  const sheet = readStoredHenryProblem(problem.henryproblem)
+  const en = sheet?.problem.english.trim() || ''
+  const zh = sheet?.problem.chinese.trim() || ''
+  const text = sheet ? (language === 'zh' ? zh || en : en || zh) : (problem.description || '')
+  const graph = sheet ? (sheet.problem.mode === 'graph' ? problem.imageUrl : null) : problem.imageUrl
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-gray-200 bg-white px-5 py-6 sm:px-8 sm:py-8">
+      <div aria-hidden="true"
+        className="pointer-events-none absolute inset-0 flex select-none items-center justify-center">
+        <span className="-rotate-[24deg] whitespace-nowrap text-6xl font-bold tracking-wide text-gray-900 opacity-[0.045] sm:text-8xl">
+          {t('quiz.watermark')}
+        </span>
+      </div>
+      <div className="relative flex gap-3 text-lg leading-relaxed text-gray-900">
+        <span className="shrink-0 font-bold">{number}.</span>
+        <div className="min-w-0 flex-1">
+          {text && <MathText text={text} className="block" />}
+          {graph && (
+            <a href={graph} target="_blank" rel="noopener noreferrer" className="mt-4 block">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={graph} alt={problem.title} className="mx-auto max-h-[28rem] w-auto max-w-full" />
+            </a>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

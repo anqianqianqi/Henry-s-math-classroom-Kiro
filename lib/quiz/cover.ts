@@ -15,6 +15,18 @@ export interface AnswerFormat {
   numberTypes: NumberType[]
 }
 
+/** How a quiz's problems are answered, for the cover page's instructions. */
+export function answerFormat(keys: { answerKind: string; numberType: NumberType | null }[]): AnswerFormat {
+  const numberTypes: NumberType[] = []
+  let choice = 0
+  for (const k of keys) {
+    if (k.answerKind !== 'number') { choice++; continue }
+    const type = k.numberType || 'integer'
+    if (!numberTypes.includes(type)) numberTypes.push(type)
+  }
+  return { choice, number: keys.length - choice, numberTypes }
+}
+
 export interface CoverInput {
   title: string
   badge: string

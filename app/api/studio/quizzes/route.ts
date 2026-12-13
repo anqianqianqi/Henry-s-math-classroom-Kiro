@@ -17,8 +17,12 @@
  *              uploaded under; upload it first with /api/studio/import.
  *   classes    [{ classId, opensAt, closesAt }]  ISO times
  *
- * POST response: 201 created / 200 updated, { id, created, url }
- * GET                 every quiz: { quizzes: [{ id, title, studioKey, problemCount, classes, handedIn, started }] }
+ * POST response: 201 created / 200 updated, { id, created, url, updatedAt }
+ * GET                 every quiz: { quizzes: [{ id, title, studioKey, problemCount, classes, handedIn, started, updatedAt }] }
+ * GET ?id=<quiz id>   one quiz as the website has it now, so the Studio can take in
+ *                     changes made on the website: { quiz: { id, title, templateId, studioKey,
+ *                     updatedAt, problems: [{ bankId, title, answerKind, answer, numberType, choices }],
+ *                     classes: [{ classId, opensAt, closesAt }] } }
  * DELETE ?id=<quiz id> removes the quiz and every attempt.
  *
  * Errors: { error } with a sentence for a person.
@@ -26,7 +30,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { UUID, authenticateStudio, studioFail, studioJson, studioPreflight } from '@/lib/studio/auth'
-import { QuizError, deleteQuiz, saveQuiz, teacherQuizList, validateQuizInput } from '@/lib/quiz/server'
+import { QuizError, deleteQuiz, saveQuiz, teacherQuizDetail, teacherQuizList, validateQuizInput } from '@/lib/quiz/server'
 import { saveStudioReviews } from '@/lib/quiz/reviewServer'
 
 export const maxDuration = 60
@@ -90,7 +94,9 @@ export async function POST(req: NextRequest) {
       .filter((p: any) => p && p.review && typeof p.bankId === 'string')
       .map((p: any) => ({ bankId: p.bankId, ...p.review }))).catch(err => console.error('[studio/quizzes] review', err))
     const origin = req.nextUrl.origin
-    return studioJson({ ...result, url: `${origin}/quiz/${result.id}` }, result.created ? 201 : 200)
+    const { data: row } = await auth.supabase.from('quizzes').select('updated_at').eq('id', result.id).maybeSingle()
+    return studioJson({ ...result, url: `${origin}/quiz/${result.id}`, updatedAt: (row as any)?.updated_at ?? null },
+      result.created ? 201 : 200)
   } catch (err) {
     if (err instanceof QuizError && SENTENCES[err.code]) return studioFail(SENTENCES[err.code], err.status)
     console.error('[studio/quizzes]', err)
@@ -101,6 +107,8 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const auth = await authenticateStudio(req)
   if (auth instanceof NextResponse) return auth
+  const id = req.nextUrl.searchParams.get('id')
+  if (id !== null) return oneQuiz(auth.supabase, id)
   try {
     const list = await teacherQuizList(auth.supabase)
     const { data: keys } = await auth.supabase.from('quizzes').select('id, studio_key')
@@ -116,11 +124,38 @@ export async function GET(req: NextRequest) {
         handedIn: q.handedIn,
         started: q.started,
         avgScore: q.avgScore,
+        updatedAt: q.updatedAt,
       })),
     }, 200)
   } catch (err) {
     console.error('[studio/quizzes]', err)
     return studioFail('The quizzes could not be read. Try again.', 500)
+  }
+}
+
+async function oneQuiz(db: any, id: string) {
+  if (!UUID.test(id)) return studioFail('id is not a valid quiz id.', 400)
+  try {
+    const detail = await teacherQuizDetail(db, id, 'en')
+    const { data: row } = await db.from('quizzes').select('updated_at').eq('id', id).maybeSingle()
+    return studioJson({
+      quiz: {
+        id,
+        title: detail.quiz.title,
+        templateId: detail.quiz.templateId,
+        studioKey: detail.quiz.studioKey,
+        updatedAt: row?.updated_at ?? null,
+        problems: detail.problems.map(p => ({
+          bankId: p.bankId, title: p.title, answerKind: p.answerKind, answer: p.answer,
+          numberType: p.numberType, choices: p.choices,
+        })),
+        classes: detail.classes.map(c => ({ classId: c.classId, opensAt: c.opensAt, closesAt: c.closesAt })),
+      },
+    }, 200)
+  } catch (err) {
+    if (err instanceof QuizError && err.status === 404) return studioFail('That quiz is no longer on the website.', 404)
+    console.error('[studio/quizzes]', err)
+    return studioFail('The quiz could not be read. Try again.', 500)
   }
 }
 
