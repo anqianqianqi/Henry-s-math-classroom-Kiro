@@ -14,21 +14,76 @@ export const quiz = {
   'quiz.scoreOf': { en: '{score} / {max}', zh: '{score} / {max}' },
 
   // ── Before start ─────────────────────────────────────────
-  'quiz.lobbyProblems': { en: '{count} problems', zh: '{count} 道题' },
-  'quiz.lobbyMinutes': { en: '{minutes} minutes', zh: '{minutes} 分钟' },
-  'quiz.lobbyScoring': {
-    en: 'Scoring: {right} for right, {blank} for blank, {wrong} for wrong',
-    zh: '计分：答对 {right} 分，空白 {blank} 分，答错 {wrong} 分',
-  },
-  'quiz.lobbyClock': {
-    en: 'The clock starts when you press Start and cannot be paused.',
-    zh: '按下开始后计时立即开始，不能暂停。',
-  },
-  'quiz.lobbyWindow': { en: 'Hand in by {date} at the latest.', zh: '最晚在 {date} 前交卷。' },
-  'quiz.unitProblems': { en: 'problems', zh: '道题' },
-  'quiz.unitMinutes': { en: 'minutes', zh: '分钟' },
   'quiz.startButton': { en: 'Start quiz', zh: '开始测验' },
   'quiz.closedNow': { en: 'This quiz is closed.', zh: '这个测验已经结束。' },
+
+  // ── Cover page (before start, contest style) ─────────────
+  'quiz.cover.mock': { en: 'Mock', zh: '模拟' },
+  'quiz.cover.instructions': { en: 'INSTRUCTIONS', zh: '考试须知' },
+  'quiz.cover.handInBy': { en: 'Hand in by {date}', zh: '{date} 前交卷' },
+  'quiz.cover.pointOne': { en: '1 point', zh: '1 分' },
+  'quiz.cover.pointMany': { en: '{n} points', zh: '{n} 分' },
+  'quiz.cover.ruleClock': {
+    en: 'DO NOT PRESS START UNTIL YOU ARE READY. The {minutes}-minute clock starts at once and cannot be paused.',
+    zh: '准备好之前不要按“开始”。按下后 {minutes} 分钟计时立即开始，不能暂停。',
+  },
+  'quiz.cover.ruleChoice': {
+    en: 'This is a {count}-question multiple choice test. Each question is followed by answers marked A, B, C, D and E. Only one of these is correct.',
+    zh: '本试卷共 {count} 道选择题。每道题有 A、B、C、D、E 五个选项，只有一个是正确的。',
+  },
+  'quiz.cover.ruleAime': {
+    en: 'This test has {count} questions. Each answer is an integer from 000 to 999 inclusive. Type it in the answer box.',
+    zh: '本试卷共 {count} 道题。每题的答案都是 000 到 999 之间（含两端）的整数，请填在答题框里。',
+  },
+  'quiz.cover.ruleInteger': {
+    en: 'This test has {count} questions. Each answer is a whole number. Type it in the answer box.',
+    zh: '本试卷共 {count} 道题。每题的答案都是整数，请填在答题框里。',
+  },
+  'quiz.cover.ruleFraction': {
+    en: 'This test has {count} questions. Each answer is a number, which may be a fraction like 3/4. Type it in the answer box.',
+    zh: '本试卷共 {count} 道题。每题的答案是一个数，可以是 3/4 这样的分数，请填在答题框里。',
+  },
+  'quiz.cover.ruleDecimal': {
+    en: 'This test has {count} questions. Each answer is a number, which may be a decimal like 2.5. Type it in the answer box.',
+    zh: '本试卷共 {count} 道题。每题的答案是一个数，可以是 2.5 这样的小数，请填在答题框里。',
+  },
+  'quiz.cover.ruleNumber': {
+    en: 'This test has {count} questions. Each answer is a number. Type it in the answer box.',
+    zh: '本试卷共 {count} 道题。每题的答案都是一个数，请填在答题框里。',
+  },
+  'quiz.cover.ruleMixed': {
+    en: 'This test has {count} questions. Some are multiple choice with answers A to E; for the others, type a number in the answer box.',
+    zh: '本试卷共 {count} 道题。部分是 A 到 E 的选择题，其余的请在答题框里填一个数。',
+  },
+  'quiz.cover.ruleScoreSimple': {
+    en: 'SCORING: You will receive {right} for each correct answer and 0 points for each incorrect or unanswered question.',
+    zh: '计分：每答对一题得 {right}，答错或不答得 0 分。',
+  },
+  'quiz.cover.ruleScoreFull': {
+    en: 'SCORING: You will receive {right} for each correct answer, {blank} for each problem left unanswered, and {wrong} for each incorrect answer.',
+    zh: '计分：每答对一题得 {right}，每空一题得 {blank}，每答错一题得 {wrong}。',
+  },
+  'quiz.cover.ruleAids': {
+    en: 'No aids are permitted other than scratch paper, graph paper, rulers, compasses, protractors and erasers. No calculators, phones, smartwatches or other computing devices. No problem on the test requires a calculator.',
+    zh: '除草稿纸、方格纸、直尺、圆规、量角器和橡皮外，不得使用任何辅助工具。不得使用计算器、手机、智能手表或其他电子设备。本试卷所有题目都不需要计算器。',
+  },
+  'quiz.cover.ruleFigures': { en: 'Figures are not necessarily drawn to scale.', zh: '图形不一定按比例绘制。' },
+  'quiz.cover.ruleSkip': {
+    en: 'You may skip a question and come back to it with the arrow buttons. Use the flag to mark questions you want to check again.',
+    zh: '可以先跳过某题，再用箭头按钮回来作答。用旗子标记想再检查的题。',
+  },
+  'quiz.cover.ruleTimeUp': {
+    en: 'You will have {minutes} minutes. When time is up, the test closes by itself and your saved answers are handed in.',
+    zh: '考试时间为 {minutes} 分钟。时间到时试卷自动关闭，已保存的答案会自动交卷。',
+  },
+  'quiz.cover.ruleHandIn': {
+    en: 'Your answers are saved as you go. Press Hand in when you finish.',
+    zh: '答案会随时保存。做完后请按“交卷”。',
+  },
+  'quiz.cover.finePrint': {
+    en: 'Please do not discuss the problems with anyone until the test closes on {date}. Do not communicate with anyone during your test.',
+    zh: '在 {date} 测验结束前，请不要和任何人讨论题目。考试期间不得与他人交流。',
+  },
 
   // ── Taking it ────────────────────────────────────────────
   'quiz.problemOf': { en: 'Problem {n} of {total}', zh: '第 {n} 题，共 {total} 题' },
