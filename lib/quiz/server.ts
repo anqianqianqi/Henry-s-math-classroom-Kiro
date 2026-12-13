@@ -667,7 +667,6 @@ export function validateQuizInput(input: any): QuizInput | string {
     if (isNaN(o.getTime()) || isNaN(cl.getTime()) || cl <= o) return 'badWindow'
     classes.push({ classId: c.classId, opensAt: o.toISOString(), closesAt: cl.toISOString() })
   }
-  if (classes.length && problems.some(p => !p.answer)) return 'missingAnswer'
   const minutes = input.minutes == null ? undefined : Number(input.minutes)
   if (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > 600)) return 'badMinutes'
   const templateId = typeof input.templateId === 'string' && UUID.test(input.templateId) ? input.templateId : null
@@ -704,6 +703,18 @@ export async function saveQuiz(db: Db, userId: string, input: QuizInput, quizId?
     const { data } = await db.from('quizzes').select('*').eq('studio_key', input.studioKey).maybeSingle()
     existing = data ?? null
   }
+  // A blank answer keeps the one the quiz already has for that problem (set on the
+  // website, perhaps by the AI check); a class can only get a quiz with every answer.
+  const oldKeys = existing ? await loadKeys(db, existing.id) : []
+  const oldBy = new Map(oldKeys.filter(k => k.bankId).map(k => [k.bankId!, k]))
+  const merged = input.problems.map(p => {
+    const old = oldBy.get(p.bankId)
+    if (p.answer || !old?.answer) return p
+    return { ...p, answerKind: old.answerKind, answer: old.answer, numberType: old.numberType,
+      ...(p.choices === undefined && old.choices ? { choices: old.choices } : {}) }
+  })
+  if (input.classes.length && merged.some(p => !p.answer)) throw new QuizError('missingAnswer', 400)
+
   let template: Row | null = null
   if (input.templateId) {
     const { data } = await db.from('quiz_templates').select('*').eq('id', input.templateId).maybeSingle()
@@ -736,8 +747,8 @@ export async function saveQuiz(db: Db, userId: string, input: QuizInput, quizId?
 
   // Problems: replace the list. Choices not sent are kept from the old list, by problem.
   const oldChoices = new Map<string, Choices>()
-  if (existing) for (const k of await loadKeys(db, id)) if (k.bankId && k.choices) oldChoices.set(k.bankId, k.choices)
-  const rows = input.problems.map((p, i) => {
+  for (const k of oldKeys) if (k.bankId && k.choices) oldChoices.set(k.bankId, k.choices)
+  const rows = merged.map((p, i) => {
     const choices = p.choices !== undefined ? p.choices : (p.answerKind || 'choice') === 'choice' ? oldChoices.get(p.bankId) ?? null : null
     return {
       quiz_id: id,

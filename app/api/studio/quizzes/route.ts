@@ -26,7 +26,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { UUID, authenticateStudio, studioFail, studioJson, studioPreflight } from '@/lib/studio/auth'
-import { deleteQuiz, saveQuiz, teacherQuizList, validateQuizInput } from '@/lib/quiz/server'
+import { QuizError, deleteQuiz, saveQuiz, teacherQuizList, validateQuizInput } from '@/lib/quiz/server'
 import { saveStudioReviews } from '@/lib/quiz/reviewServer'
 
 export const maxDuration = 60
@@ -37,7 +37,7 @@ const SENTENCES: Record<string, string> = {
   noProblems: 'The quiz has no problems.',
   tooManyProblems: 'A quiz can have at most 100 problems.',
   badProblem: 'Each problem needs a bankId or the basename it was uploaded under.',
-  missingAnswer: 'Every problem needs an answer: a letter A to E, or a number of its number type.',
+  missingAnswer: 'A class can only get the quiz once every problem has an answer. Fill them in (here, or on the website with Check with AI), or upload without classes first.',
   badClass: 'A class id is not valid.',
   badWindow: 'Each class needs opensAt before closesAt.',
   badMinutes: 'minutes must be a whole number from 1 to 600.',
@@ -92,6 +92,7 @@ export async function POST(req: NextRequest) {
     const origin = req.nextUrl.origin
     return studioJson({ ...result, url: `${origin}/quiz/${result.id}` }, result.created ? 201 : 200)
   } catch (err) {
+    if (err instanceof QuizError && SENTENCES[err.code]) return studioFail(SENTENCES[err.code], err.status)
     console.error('[studio/quizzes]', err)
     return studioFail('The quiz could not be saved on the server. Try again.', 500)
   }

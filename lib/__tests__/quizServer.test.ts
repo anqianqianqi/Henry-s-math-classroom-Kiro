@@ -60,7 +60,6 @@ describe('validateQuizInput', () => {
     const base = { title: 'Q', problems: [{ bankId: B1, answer: '' }], classes: [] }
     // A draft with no classes may keep blank answers for the AI check to fill.
     expect(typeof validateQuizInput(base)).toBe('object')
-    expect(validateQuizInput({ ...base, classes: [{ classId: CLASS, opensAt: '2026-12-12T00:00:00Z', closesAt: '2026-12-12T09:00:00Z' }] })).toBe('missingAnswer')
     expect(validateQuizInput({ ...base, problems: [{ bankId: B1, answerKind: 'number', numberType: 'aime', answer: '1000' }] })).toBe('missingAnswer')
     expect(validateQuizInput({ ...base, problems: [{ bankId: B1, answer: 'C' }], classes: [{ classId: CLASS, opensAt: '2026-12-12T10:00:00Z', closesAt: '2026-12-12T09:00:00Z' }] })).toBe('badWindow')
     expect(validateQuizInput({ ...base, title: ' ' })).toBe('noTitle')
@@ -212,5 +211,33 @@ describe('written A–E choices', () => {
 
   it('refuses a choice with no text', () => {
     expect(validateQuizInput({ title: 'Q', classes: [], problems: [{ bankId: B1, answer: 'A', choices: { A: '1', B: '', C: '3', D: '4', E: '5' } }] })).toBe('badChoices')
+  })
+})
+
+describe('blank answers from the Studio', () => {
+  it('keep the answers already set on the website, and block classes until every answer is set', async () => {
+    const db: any = setup()
+    const win = [{ classId: CLASS, opensAt: '2026-12-12T00:00:00Z', closesAt: '2026-12-12T12:00:00Z' }]
+    const draft = validateQuizInput({ title: 'Q', studioKey: 's-2', classes: [], problems: [{ bankId: B1, answer: '' }, { bankId: B2, answer: '' }] })
+    if (typeof draft === 'string') throw new Error(draft)
+    const { id } = await saveQuiz(db, T, draft)
+
+    // Website (or AI) fills B1 only; the Studio sends blanks again with a class: refused, nothing lost.
+    const site = validateQuizInput({ title: 'Q', classes: [], problems: [{ bankId: B1, answer: 'C' }, { bankId: B2, answer: '' }] })
+    if (typeof site === 'string') throw new Error(site)
+    await saveQuiz(db, T, site, id)
+    const withClass = validateQuizInput({ title: 'Q', studioKey: 's-2', classes: win, problems: [{ bankId: B1, answer: '' }, { bankId: B2, answer: '' }] })
+    if (typeof withClass === 'string') throw new Error(withClass)
+    await expect(saveQuiz(db, T, withClass)).rejects.toMatchObject({ code: 'missingAnswer' })
+    expect(db.tables.quiz_problems.find((r: any) => r.bank_id === B1).answer).toBe('C')
+
+    // Once B2 has its answer too, the Studio's blank re-send keeps both and the class gets it.
+    const done = validateQuizInput({ title: 'Q', classes: [], problems: [{ bankId: B1, answer: 'C' }, { bankId: B2, answerKind: 'number', answer: '7', numberType: 'integer' }] })
+    if (typeof done === 'string') throw new Error(done)
+    await saveQuiz(db, T, done, id)
+    await saveQuiz(db, T, withClass)
+    const rows = db.tables.quiz_problems.filter((r: any) => r.quiz_id === id)
+    expect(rows.map((r: any) => r.answer)).toEqual(['C', '7'])
+    expect(db.tables.quiz_classes.filter((c: any) => c.quiz_id === id)).toHaveLength(1)
   })
 })
