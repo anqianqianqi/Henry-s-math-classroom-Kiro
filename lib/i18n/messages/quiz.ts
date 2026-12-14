@@ -6,6 +6,11 @@ export const quiz = {
   'quiz.listEmpty': { en: 'No quizzes right now.', zh: '现在没有测验。' },
   'quiz.openUntil': { en: 'Open until {date}', zh: '开放至 {date}' },
   'quiz.openAnyTime': { en: 'Start any time', zh: '随时可以开始' },
+  'quiz.showResultsFor': { en: 'Results for', zh: '查看结果' },
+  'quiz.theirAnswer': { en: 'Answered {answer}', zh: '作答：{answer}' },
+  'quiz.everyone': { en: 'Everyone', zh: '所有人' },
+  'quiz.openProgress': { en: 'All their progress', zh: '查看全部进度' },
+  'quiz.studentTopics': { en: 'Topics', zh: '知识点' },
   'quiz.whoTakes': { en: 'Who can take it', zh: '谁可以参加' },
   'quiz.openToAll': { en: 'Open to everyone', zh: '对所有人开放' },
   'quiz.openToAllHint': {
