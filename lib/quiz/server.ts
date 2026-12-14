@@ -505,6 +505,8 @@ export interface TeacherStudentRow {
   right: number | null
   blank: number | null
   minutesUsed: number | null
+  /** Handed in only: what they gave per problem, and seconds spent on it. */
+  answers: Record<number, { answer: string | null; seconds: number }>
 }
 
 export interface TeacherQuizDetail {
@@ -584,6 +586,7 @@ export async function teacherQuizDetail(db: Db, quizId: string, lang: Lang, now 
       right: a?.handed_in_at ? a.right_count : null,
       blank: a?.handed_in_at ? a.blank_count : null,
       minutesUsed: used,
+      answers: a?.handed_in_at ? answersBy.get(a.id) || {} : {},
     }
   }).sort((x, y) => (y.score ?? -1) - (x.score ?? -1) || x.name.localeCompare(y.name))
 

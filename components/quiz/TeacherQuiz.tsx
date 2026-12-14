@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { BLANK } from '@/lib/quiz/core'
+import { BLANK, isCorrect } from '@/lib/quiz/core'
 import type { TeacherQuizDetail, TeacherStudentRow } from '@/lib/quiz/server'
 import { QuizSetup } from './QuizSetup'
 import { QuizPreview } from './QuizPreview'
@@ -148,7 +148,9 @@ function Results({ detail }: { detail: TeacherQuizDetail }) {
   const { t } = useLanguage()
   const router = useRouter()
   const [openPos, setOpenPos] = useState<number | null>(null)
+  const [only, setOnly] = useState<string>('') // one student's results, or '' for everyone
   const done = detail.students.filter(s => s.status === 'handedIn')
+  const picked = done.find(s => s.userId === only) || null
   const maxScore = detail.quiz.problemCount * detail.quiz.scoring.right
   const names = new Map(detail.students.map(s => [s.userId, s.name]))
   const a = accentOf(detail.quiz.accent)
@@ -180,8 +182,29 @@ function Results({ detail }: { detail: TeacherQuizDetail }) {
 
   if (done.length === 0) return <p className="rounded-2xl bg-white p-8 text-center text-gray-500">{t('quiz.noTakers')}</p>
 
+  const picker = (
+    <label className="flex items-center gap-2 self-start text-sm font-semibold text-gray-700">
+      {t('quiz.showResultsFor')}
+      <select value={only} onChange={e => setOnly(e.target.value)}
+        className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-900">
+        <option value="">{t('quiz.everyone')}</option>
+        {done.map(s => <option key={s.userId} value={s.userId}>{s.name}</option>)}
+      </select>
+    </label>
+  )
+
+  if (picked) {
+    return (
+      <div className="flex flex-col gap-5">
+        {picker}
+        <OneStudent detail={detail} student={picked} onProgress={() => router.push(`/progress?student=${picked.userId}`)} />
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-5">
+      {picker}
       {/* ── Scores ── */}
       <section className="rounded-2xl border border-gray-200 bg-white p-5">
         <div className="flex items-center justify-between gap-3">
@@ -202,7 +225,7 @@ function Results({ detail }: { detail: TeacherQuizDetail }) {
           </thead>
           <tbody className="divide-y divide-gray-100">
             {done.map(s => (
-              <tr key={s.userId} className="cursor-pointer hover:bg-gray-50" onClick={() => router.push(`/progress?student=${s.userId}`)}>
+              <tr key={s.userId} className="cursor-pointer hover:bg-gray-50" onClick={() => setOnly(s.userId)}>
                 <td className="py-2 font-semibold text-gray-900">{s.name}</td>
                 <td className="py-2">
                   <span className="font-semibold text-gray-900">{t('quiz.scoreOf', { score: num(s.score ?? 0), max: num(maxScore) })}</span>
@@ -291,5 +314,101 @@ function Results({ detail }: { detail: TeacherQuizDetail }) {
         </section>
       )}
     </div>
+  )
+}
+
+// ── One student's results ───────────────────────────────────────────────
+
+function OneStudent({ detail, student, onProgress }: {
+  detail: TeacherQuizDetail
+  student: TeacherStudentRow
+  onProgress: () => void
+}) {
+  const { t } = useLanguage()
+  const a = accentOf(detail.quiz.accent)
+  const maxScore = detail.quiz.problemCount * detail.quiz.scoring.right
+  const pct = maxScore > 0 ? Math.round(((student.score ?? 0) / maxScore) * 100) : 0
+  const rows = detail.problems.map((p, i) => {
+    const given = student.answers[p.position]?.answer ?? null
+    const mark: 'right' | 'wrong' | 'blank' = given == null || given === '' ? 'blank' : isCorrect(given, p) ? 'right' : 'wrong'
+    return { p, n: i + 1, given, mark, seconds: student.answers[p.position]?.seconds ?? 0 }
+  })
+  // Topics from this student's answers alone, weakest first; names come from the class topics.
+  const names = new Map(detail.topics.map(x => [x.tagId, x.name]))
+  const totals = new Map<string, { right: number; total: number }>()
+  for (const r of rows) {
+    for (const tag of r.p.tagIds || []) {
+      if (!names.has(tag)) continue
+      const tt = totals.get(tag) ?? { right: 0, total: 0 }
+      tt.total++
+      if (r.mark === 'right') tt.right++
+      totals.set(tag, tt)
+    }
+  }
+  const topics = [...totals.entries()].map(([tagId, x]) => ({ tagId, name: names.get(tagId)!, ...x, pct: Math.round((x.right / x.total) * 100) }))
+    .sort((x, y) => x.pct - y.pct)
+  const markStyle = {
+    right: { icon: '✓', cls: 'bg-emerald-100 text-emerald-700', label: t('quiz.markRight') },
+    wrong: { icon: '✗', cls: 'bg-red-100 text-red-700', label: t('quiz.markWrong') },
+    blank: { icon: '–', cls: 'bg-gray-100 text-gray-500', label: t('quiz.blank') },
+  }
+
+  return (
+    <>
+      <section className="rounded-2xl border border-gray-200 bg-white p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-bold text-gray-900">{student.name}</h2>
+          <button type="button" onClick={onProgress} className="text-sm font-semibold text-gray-600 hover:text-gray-900">
+            {t('quiz.openProgress')} →
+          </button>
+        </div>
+        <p className={`mt-2 text-4xl font-bold ${a.text}`}>{t('quiz.scoreOf', { score: num(student.score ?? 0), max: num(maxScore) })}</p>
+        <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-gray-100">
+          <div className={`h-full rounded-full ${a.band}`} style={{ width: `${pct}%` }} />
+        </div>
+        <p className="mt-3 text-sm text-gray-700">
+          {t('quiz.counts', { right: rows.filter(r => r.mark === 'right').length, wrong: rows.filter(r => r.mark === 'wrong').length, blank: rows.filter(r => r.mark === 'blank').length })}
+          {student.minutesUsed != null && <span className="ml-3 text-gray-500">{t('quiz.minutesUsed', { minutes: student.minutesUsed })}</span>}
+          {student.autoClosed && <span className="ml-2 text-xs text-gray-500">{t('quiz.statusAuto')}</span>}
+        </p>
+      </section>
+
+      <section className="rounded-2xl border border-gray-200 bg-white p-5">
+        <h2 className="font-bold text-gray-900">{t('quiz.eachProblem')}</h2>
+        <ol className="mt-3 flex flex-col divide-y divide-gray-100">
+          {rows.map(r => {
+            const m = markStyle[r.mark]
+            return (
+              <li key={r.p.position} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
+                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${m.cls}`} aria-label={m.label}>{m.icon}</span>
+                <span className="w-7 text-sm font-bold text-gray-500">#{r.n}</span>
+                <span className="min-w-[8rem] flex-1 truncate text-sm font-semibold text-gray-900">{r.p.title}</span>
+                <span className="text-sm text-gray-700">{t('quiz.theirAnswer', { answer: r.given ?? t('quiz.blank') })}</span>
+                {r.mark !== 'right' && <span className="text-sm font-semibold text-gray-900">{t('quiz.rightAnswer', { answer: r.p.answer })}</span>}
+                <span className="w-16 text-right text-xs text-gray-500">{r.seconds > 0 ? clock(r.seconds * 1000) : ''}</span>
+              </li>
+            )
+          })}
+        </ol>
+      </section>
+
+      {topics.length > 0 && (
+        <section className="rounded-2xl border border-gray-200 bg-white p-5">
+          <h2 className="font-bold text-gray-900">{t('quiz.studentTopics')}</h2>
+          <ul className="mt-3 flex flex-col gap-2.5">
+            {topics.map(topic => (
+              <li key={topic.tagId} className="flex items-center gap-3 text-sm">
+                <span className="w-40 truncate font-semibold text-gray-900">{topic.name}</span>
+                <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-gray-100">
+                  <span className={`block h-full rounded-full ${topic.pct < 50 ? 'bg-red-400' : topic.pct < 80 ? 'bg-amber-400' : 'bg-emerald-500'}`}
+                    style={{ width: `${topic.pct}%` }} />
+                </span>
+                <span className="w-24 text-right text-gray-600">{t('quiz.topicRight', { right: topic.right, total: topic.total })}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   )
 }
