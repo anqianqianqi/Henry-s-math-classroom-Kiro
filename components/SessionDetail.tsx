@@ -12,6 +12,7 @@ import MaterialUpload from '@/components/MaterialUpload'
 import HomeworkForm from '@/components/HomeworkForm'
 import GradingInterface from '@/components/GradingInterface'
 import SubmissionForm from '@/components/SubmissionForm'
+import { classFileHref } from '@/lib/classFiles'
 
 interface Occurrence {
   id: string
@@ -253,7 +254,7 @@ export default function SessionDetail({ occurrenceId, userRole, onClose }: Sessi
 
       // For file materials, trigger download
       const link = document.createElement('a')
-      link.href = material.file_url
+      link.href = classFileHref(material.file_url) ?? '#'
       link.download = material.title
       link.target = '_blank'
       document.body.appendChild(link)
@@ -544,7 +545,7 @@ export default function SessionDetail({ occurrenceId, userRole, onClose }: Sessi
                               <div className="text-sm text-gray-700 mb-2">
                                 {submission.submission_type === 'file' && submission.file_url && (
                                   <a
-                                    href={submission.file_url}
+                                    href={classFileHref(submission.file_url)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="text-blue-600 hover:underline"

@@ -7,6 +7,7 @@
 
 import { createClient } from '@/lib/supabase/client'
 import { toBrowserPublicUrl } from '@/lib/supabase/publicUrl'
+import { classFileHref } from '@/lib/classFiles'
 
 export interface MaterialUploadOptions {
   occurrenceId: string
@@ -282,7 +283,7 @@ export async function downloadMaterial(material: MaterialRecord): Promise<void> 
     if (error) {
       // If storage download fails, try direct fetch from public URL
       console.warn('Storage download failed, trying direct fetch:', error.message)
-      const response = await fetch(material.file_url)
+      const response = await fetch(classFileHref(material.file_url) ?? material.file_url)
       if (!response.ok) {
         throw new Error(`Download failed: ${response.statusText}`)
       }

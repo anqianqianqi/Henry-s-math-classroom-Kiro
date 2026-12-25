@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { useUserBadges } from '@/lib/hooks/useUserBadges'
 import { UserNameWithBadges } from '@/components/UserNameWithBadges'
+import { classFileHref } from '@/lib/classFiles'
 
 interface GradingInterfaceProps {
   assignmentId: string
@@ -336,7 +337,7 @@ export default function GradingInterface({
     if (submission.submission_type === 'file' && submission.file_url) {
       return (
         <a
-          href={submission.file_url}
+          href={classFileHref(submission.file_url)}
           target="_blank"
           rel="noopener noreferrer"
           className="text-blue-600 hover:underline"

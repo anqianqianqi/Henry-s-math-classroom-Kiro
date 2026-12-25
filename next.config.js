@@ -61,6 +61,18 @@ function supabaseProxyRewrites() {
   ]
 }
 
+/**
+ * Homework files and class materials are private. Addresses saved while they
+ * were public go to the route that checks who is asking (lib/classFiles.ts).
+ * This has to come before the /sb pass-through, which would match them too.
+ */
+const classFileRewrites = [
+  {
+    source: '/sb/storage/v1/object/public/:bucket(homework-submissions|session-materials)/:path*',
+    destination: '/api/class-files/:bucket/:path*',
+  },
+]
+
 const nextConfig = {
   experimental: {
     serverActions: true,
@@ -85,7 +97,7 @@ const nextConfig = {
   async rewrites() {
     // beforeFiles, so the proxy host never falls through to a page of ours.
     return {
-      beforeFiles: supabaseProxyRewrites(),
+      beforeFiles: [...classFileRewrites, ...supabaseProxyRewrites()],
       afterFiles: [],
       fallback: [],
     }
