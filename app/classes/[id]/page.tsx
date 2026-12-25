@@ -1,11 +1,12 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
-import { useRouter, useParams } from 'next/navigation'
+import { useRouter, useParams, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import SessionsList from '@/components/SessionsList'
+import ClassNotesCard from '@/components/ClassNotesCard'
 import SessionDetail from '@/components/SessionDetail'
 import EnrollmentManager from '@/components/EnrollmentManager'
 import JoinRequestManager from '@/components/JoinRequestManager'
@@ -13,6 +14,7 @@ import { HomeButton } from '@/components/ui/HomeButton'
 import { PageError } from '@/components/ui/PageStatus'
 import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
 import type { ClassPageData } from '@/lib/classes/classPagesServer'
+import type { ClassNote } from '@/lib/classNotes/shared'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 
 interface Class {
@@ -41,7 +43,8 @@ export default function ClassDetailPage() {
   const { t } = useLanguage()
   const [classData, setClassData] = useState<Class | null>(null)
   const [members, setMembers] = useState<Member[]>([])
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(useSearchParams().get('session'))
+  const [notes, setNotes] = useState<ClassNote[]>([])
   const [userRole, setUserRole] = useState<'teacher' | 'student' | 'observer'>('student')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -86,6 +89,7 @@ export default function ClassDetailPage() {
       setJoinRequestStatus(data.joinRequestStatus)
       setPublishedChallenges(data.publishedChallenges)
       setOccurrences(data.occurrences)
+      setNotes(data.notes ?? [])
       setLoading(false)
     } catch (err) {
       if (isUnauthorized(err)) { router.push('/login'); return }
@@ -313,6 +317,8 @@ export default function ClassDetailPage() {
         </div>
 
         <div className="grid gap-6">
+          <ClassNotesCard notes={notes} />
+
           <Card>
             <Card.Header>
               <Card.Title>{t('class.information')}</Card.Title>

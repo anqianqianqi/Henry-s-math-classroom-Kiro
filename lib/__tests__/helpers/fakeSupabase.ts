@@ -53,6 +53,7 @@ export interface FakeOptions {
 export function fakeSupabase(opts: FakeOptions = {}) {
   const calls: FakeCall[] = []
   const uploads: FakeUpload[] = []
+  const removed: string[] = []
   let tagSeq = 0
 
   let rowSeq = 0
@@ -198,6 +199,7 @@ export function fakeSupabase(opts: FakeOptions = {}) {
   const client = {
     calls,
     uploads,
+    removed,
     rpcCalls,
     async rpc(name: string, args: any) {
       rpcCalls.push({ name, args })
@@ -221,6 +223,14 @@ export function fakeSupabase(opts: FakeOptions = {}) {
             return opts.failUpload
               ? { data: null, error: { message: 'storage is down' } }
               : { data: { path }, error: null }
+          },
+          async download(path: string) {
+            const file = uploads.filter(u => u.bucket === bucket && u.path === path).pop()
+            return file ? { data: new Blob([file.bytes as any]), error: null } : { data: null, error: { message: 'Object not found' } }
+          },
+          async remove(paths: string[]) {
+            removed.push(...paths)
+            return { data: null, error: null }
           },
           getPublicUrl(path: string) {
             return {
