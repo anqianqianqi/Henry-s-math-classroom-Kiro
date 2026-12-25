@@ -13,6 +13,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { meetingSlotsFor } from '@/lib/classSchedule/operations'
 import type { DerivedSlot } from '@/lib/classSchedule/derive'
 import { schoolDateString } from '@/lib/utils/timezone'
+import { loadClassNotes } from '@/lib/classNotes/load'
+import type { ClassNote } from '@/lib/classNotes/shared'
 
 type Db = SupabaseClient<any>
 type Row = Record<string, any>
@@ -79,6 +81,8 @@ export interface ClassPageData {
   joinRequestStatus: 'none' | 'pending' | 'approved' | 'denied'
   publishedChallenges: { id: string; title: string; challenge_date: string; max_points: number | null }[]
   occurrences: Row[]
+  /** Notes the teacher shared from the Studio. Only for the class's students and teachers. */
+  notes: ClassNote[]
 }
 
 export async function loadClassPage(db: Db, userId: string, classId: string): Promise<ClassPageData> {
@@ -102,6 +106,16 @@ export async function loadClassPage(db: Db, userId: string, classId: string): Pr
     publishedChallenges = (data || []) as ClassPageData['publishedChallenges']
   }
 
+  // The page is still useful without its notes; never fail it for them.
+  let notes: ClassNote[] = []
+  if (isTeacher || enrollment.data) {
+    try {
+      notes = await loadClassNotes(db, occurrences.data || [])
+    } catch (err) {
+      console.error('[class] notes failed:', err)
+    }
+  }
+
   return {
     classData: classResult.data ?? null,
     members: ((membersResult.data || []) as Row[]).map(m => ({
@@ -115,6 +129,7 @@ export async function loadClassPage(db: Db, userId: string, classId: string): Pr
     joinRequestStatus: ((joinRequest.data as Row | null)?.status ?? 'none') as ClassPageData['joinRequestStatus'],
     publishedChallenges,
     occurrences: occurrences.data || [],
+    notes,
   }
 }
 

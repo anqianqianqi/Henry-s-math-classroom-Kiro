@@ -6,6 +6,9 @@
  */
 
 export const classes = {
+  'classNotes.title': { en: 'Class notes', zh: '课堂笔记' },
+  'classNotes.open': { en: '{title}, {language} PDF', zh: '{title}，{language} PDF' },
+  'classNotes.showAll': { en: 'Show all {count} notes', zh: '显示全部 {count} 份笔记' },
   'class.myClasses': { en: 'My Classes', zh: '我的班级' },
   'class.explore': { en: 'Explore Classes', zh: '浏览班级' },
   'class.create': { en: 'Create Class', zh: '创建班级' },
