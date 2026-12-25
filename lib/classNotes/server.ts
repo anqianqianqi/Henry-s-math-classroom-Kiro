@@ -2,7 +2,7 @@
  * Class notes sent from Problem Studio, for the students of the class.
  *
  * A note is one session_materials row of type 'note' on the session it was
- * taught in, with a PDF per language in the session-materials bucket:
+ * taught in, with a PDF per language in the private class-notes bucket:
  *
  *   title        the note's English title
  *   description  its Chinese title
@@ -28,7 +28,8 @@ import { NOTE_LANGS, noteLangs, type NoteLang } from './shared'
 type Db = SupabaseClient<any, any, any>
 type Row = Record<string, any>
 
-const BUCKET = 'session-materials'
+/** Private, unlike session-materials, so a PDF has no address of its own. */
+const BUCKET = 'class-notes'
 /** One PDF. A request carries it as base64, and the host refuses bodies over 4.5 MB. */
 export const MAX_PDF_BYTES = 3 * 1024 * 1024
 

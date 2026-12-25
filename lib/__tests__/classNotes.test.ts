@@ -49,7 +49,7 @@ describe('the Studio shares a class note', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body).toMatchObject({ classId: C1, langs: ['en'] })
-    expect(fake.uploads[0]).toMatchObject({ bucket: 'session-materials', path: `${C1}/${S1}/class-note-${body.noteId}-en.pdf` })
+    expect(fake.uploads[0]).toMatchObject({ bucket: 'class-notes', path: `${C1}/${S1}/class-note-${body.noteId}-en.pdf` })
     expect(wrote('insert')[0].payload).toMatchObject({
       id: body.noteId, occurrence_id: S1, class_id: C1, material_type: 'note', title: 'Congruent triangles', description: '全等三角形',
       file_url: `/api/class-notes/${body.noteId}?langs=en`, uploaded_by: 'teacher-1',
@@ -101,7 +101,7 @@ describe('the Studio shares a class note', () => {
 describe('students read a class note', () => {
   const files = async () => {
     const f = fakeSupabase({ rows: { class_occurrences: [SESSION], session_materials: [NOTE] } })
-    await f.storage.from('session-materials').upload(`${C1}/${S1}/class-note-${N1}-en.pdf`, Buffer.from('%PDF-'), {})
+    await f.storage.from('class-notes').upload(`${C1}/${S1}/class-note-${N1}-en.pdf`, Buffer.from('%PDF-'), {})
     return f as any
   }
   const read = async (opts: FakeOptions, lang: string | null) => {
