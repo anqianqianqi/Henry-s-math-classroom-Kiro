@@ -1,7 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
-import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { useRouter, useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
@@ -15,6 +14,7 @@ import { PageError } from '@/components/ui/PageStatus'
 import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
 import type { ClassPageData } from '@/lib/classes/classPagesServer'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 
 interface Class {
   id: string
