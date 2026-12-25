@@ -15,6 +15,8 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { translate } from '@/lib/i18n/catalog'
 import { ADMIN_TOOLS } from '@/lib/admin/tools'
+import { withoutOff } from '@/lib/widgets/registry'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 
 export function AdminHeader({ title, actions, maxWidth }: {
   title: string
@@ -38,16 +40,18 @@ export function AdminToolSearch() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  const { isOn } = useWidgets()
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return ADMIN_TOOLS
-    return ADMIN_TOOLS.filter(tool =>
+    const tools = withoutOff(ADMIN_TOOLS, isOn)
+    if (!q) return tools
+    return tools.filter(tool =>
       translate(tool.label, 'en').toLowerCase().includes(q) ||
       translate(tool.label, 'zh').includes(q) ||
       tool.href.includes(q),
     )
-  }, [query])
+  }, [query, isOn])
 
   useEffect(() => { setActive(0) }, [query])
 

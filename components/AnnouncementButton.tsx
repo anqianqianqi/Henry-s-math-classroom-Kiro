@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { useOnDemandTranslation } from '@/lib/i18n/useOnDemandTranslation'
 import {
   canEditAnnouncements,
@@ -31,6 +32,11 @@ import {
 } from '@/lib/actions/announcements'
 
 export function AnnouncementButton() {
+  const { isOn } = useWidgets()
+  return isOn('announcements') ? <AnnouncementPanel /> : null
+}
+
+function AnnouncementPanel() {
   const { t, language } = useLanguage()
 
   const [announcement, setAnnouncement] = useState<Announcement | null>(null)

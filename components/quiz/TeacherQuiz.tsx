@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { BLANK, isCorrect } from '@/lib/quiz/core'
 import type { TeacherQuizDetail, TeacherStudentRow } from '@/lib/quiz/server'
@@ -325,6 +326,7 @@ function OneStudent({ detail, student, onProgress }: {
   onProgress: () => void
 }) {
   const { t } = useLanguage()
+  const { isOn } = useWidgets()
   const a = accentOf(detail.quiz.accent)
   const maxScore = detail.quiz.problemCount * detail.quiz.scoring.right
   const pct = maxScore > 0 ? Math.round(((student.score ?? 0) / maxScore) * 100) : 0
@@ -358,9 +360,11 @@ function OneStudent({ detail, student, onProgress }: {
       <section className="rounded-2xl border border-gray-200 bg-white p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-bold text-gray-900">{student.name}</h2>
-          <button type="button" onClick={onProgress} className="text-sm font-semibold text-gray-600 hover:text-gray-900">
-            {t('quiz.openProgress')} →
-          </button>
+          {isOn('progress') && (
+            <button type="button" onClick={onProgress} className="text-sm font-semibold text-gray-600 hover:text-gray-900">
+              {t('quiz.openProgress')} →
+            </button>
+          )}
         </div>
         <p className={`mt-2 text-4xl font-bold ${a.text}`}>{t('quiz.scoreOf', { score: num(student.score ?? 0), max: num(maxScore) })}</p>
         <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-gray-100">

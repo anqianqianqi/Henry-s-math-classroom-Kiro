@@ -17,6 +17,8 @@ import { createClient } from '@/lib/supabase/client'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { ADMIN_TOOL_GROUPS as TOOL_GROUPS } from '@/lib/admin/tools'
 import { schoolDateOffset } from '@/lib/utils/timezone'
+import { withoutOff } from '@/lib/widgets/registry'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { findScheduleGaps, shortDayLabel, type ScheduleGap } from '@/lib/admin/today'
 
 /** A count still loading, loaded, or failed. */
@@ -29,6 +31,10 @@ const GAP_CLASSES_SHOWN = 4
 export function AdminTeacherHome() {
   const { t, language } = useLanguage()
   const supabase = useMemo(() => createClient(), [])
+  const { isOn } = useWidgets()
+  const toolGroups = TOOL_GROUPS
+    .map(group => ({ ...group, links: withoutOff(group.links, isOn) }))
+    .filter(group => group.links.length > 0)
 
   const [handIns, setHandIns] = useState<Count>({ state: 'loading' })
   const [orders, setOrders] = useState<Count>({ state: 'loading' })
@@ -123,8 +129,8 @@ export function AdminTeacherHome() {
   const gapDays = gaps.state === 'ok' ? gaps.value.reduce((n, g) => n + g.dates.length, 0) : 0
   const allClear =
     handIns.state === 'ok' && handIns.value === 0 &&
-    orders.state === 'ok' && orders.value === 0 &&
-    joinRequests.state === 'ok' && joinRequests.value === 0 &&
+    (!isOn('shop') || (orders.state === 'ok' && orders.value === 0)) &&
+    (!isOn('explore') || (joinRequests.state === 'ok' && joinRequests.value === 0)) &&
     gaps.state === 'ok' && gapDays === 0
 
   return (
@@ -144,20 +150,24 @@ export function AdminTeacherHome() {
               count={handIns}
               onRetry={loadHandIns}
             />
-            <CountTile
-              href="/admin/shop?tab=handout"
-              title={t('adminHome.orders')}
-              hint={t('adminHome.ordersHint')}
-              count={orders}
-              onRetry={loadOrders}
-            />
-            <CountTile
-              href="/join-requests"
-              title={t('adminHome.joinRequests')}
-              hint={t('adminHome.joinRequestsHint')}
-              count={joinRequests}
-              onRetry={loadJoinRequests}
-            />
+            {isOn('shop') && (
+              <CountTile
+                href="/admin/shop?tab=handout"
+                title={t('adminHome.orders')}
+                hint={t('adminHome.ordersHint')}
+                count={orders}
+                onRetry={loadOrders}
+              />
+            )}
+            {isOn('explore') && (
+              <CountTile
+                href="/join-requests"
+                title={t('adminHome.joinRequests')}
+                hint={t('adminHome.joinRequestsHint')}
+                count={joinRequests}
+                onRetry={loadJoinRequests}
+              />
+            )}
 
             <div className={`rounded-2xl border bg-white p-5 shadow-sm ${gapDays > 0 ? 'border-amber-200' : 'border-gray-100'}`}>
               <div className="flex items-start justify-between gap-3">
@@ -197,7 +207,7 @@ export function AdminTeacherHome() {
         <section>
           <h2 className="text-lg font-semibold text-gray-900 mb-3">{t('adminHome.tools')}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {TOOL_GROUPS.map(group => (
+            {toolGroups.map(group => (
               <div key={group.title} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
                 <div className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">{t(group.title)}</div>
                 <ul className="space-y-1">

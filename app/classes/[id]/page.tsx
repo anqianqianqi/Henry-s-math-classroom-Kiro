@@ -16,6 +16,7 @@ import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
 import type { ClassPageData } from '@/lib/classes/classPagesServer'
 import type { ClassNote } from '@/lib/classNotes/shared'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 
 interface Class {
   id: string
@@ -41,6 +42,7 @@ interface Member {
 
 export default function ClassDetailPage() {
   const { t } = useLanguage()
+  const { isOn } = useWidgets()
   const [classData, setClassData] = useState<Class | null>(null)
   const [members, setMembers] = useState<Member[]>([])
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(useSearchParams().get('session'))
@@ -252,7 +254,7 @@ export default function ClassDetailPage() {
           </div>
           <div className="flex gap-2">
             {/* Bubble Room button — accessible to teachers and enrolled students */}
-            {(userRole === 'teacher' || isEnrolled) && (
+            {isOn('ask') && (userRole === 'teacher' || isEnrolled) && (
               <Button
                 variant="secondary"
                 size="sm"

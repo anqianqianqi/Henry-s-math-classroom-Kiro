@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import type { DidiStage } from './DidiSvg'
 import MusicPlayer from './MusicPlayer'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 
 const DesktopPet = dynamic(() => import('./DesktopPet'), { ssr: false })
 
@@ -127,6 +128,7 @@ export default function DesktopPetWrapper() {
   const initialFetchDone = useRef(false)
   const prevXp = useRef<number | null>(null)
   const pathname = usePathname()
+  const { isOn } = useWidgets()
 
   // Don't show pet on auth pages or dashboard (dashboard has its own inline pet)
   const isAuthPage = pathname === '/' || pathname === '/login' || pathname === '/signup' ||
@@ -298,7 +300,7 @@ export default function DesktopPetWrapper() {
   // control, which on a challenge page the radio provides instead.
   if (isAuthPage) return null
 
-  const showPet = status !== null && !isDashboard && status.hasPet
+  const showPet = isOn('pet') && status !== null && !isDashboard && status.hasPet
 
   // Dashboard or no pet — just music player standalone
   if (!showPet) return isChallengeDetail ? null : <MusicPlayer />

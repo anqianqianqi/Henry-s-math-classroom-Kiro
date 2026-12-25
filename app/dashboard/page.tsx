@@ -29,6 +29,7 @@ import { fetchPageData, isUnauthorized } from '@/lib/net/fetchPageData'
 import type { DashboardData, MonthRaw } from '@/lib/dashboard/dashboardServer'
 import { buildCalendarDays, computeDayStreak, monthRange, welcomeChallenges } from '@/lib/dashboard/clientViews'
 import { PageError, PageSkeleton } from '@/components/ui/PageStatus'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { TileHead } from '@/components/dashboard/TileHead'
 import { DEFAULT_PALETTE_ID, paletteById } from '@/lib/ui/paperCard'
 import { dashboardCardArt, dashboardCardFrame, type DashboardCardArt } from '@/lib/ui/dashboardCardArt'
@@ -133,6 +134,7 @@ export default function DashboardPage() {
   const router = useRouter()
   const supabase = createClient()
   const { t, language } = useLanguage()
+  const { isOn } = useWidgets()
   /*
     The painted background a tile wears, if it wears one.
 
@@ -527,7 +529,7 @@ export default function DashboardPage() {
                   <div className="text-lg font-bold text-gray-900">{t('nav.challenges')}</div>
                 </Card.Body>
               </Card>
-              <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeChallenges')}</p>
+              <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t(isOn('quizzes') ? 'dash.purposeChallenges' : 'dash.purposeChallengesNoQuizzes')}</p>
             </div>
             <div className="flex flex-col">
               <Card
@@ -543,6 +545,7 @@ export default function DashboardPage() {
               </Card>
               <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeClasses')}</p>
             </div>
+            {isOn('ask') && (
             <div className="flex flex-col">
               <Card
                 surfaceImage={cardArt('bubble-room')}
@@ -557,6 +560,8 @@ export default function DashboardPage() {
               </Card>
               <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeBubble')}</p>
             </div>
+            )}
+            {isOn('explore') && (
             <div className="flex flex-col">
               <Card
                 surfaceImage={cardArt('explore')}
@@ -571,9 +576,10 @@ export default function DashboardPage() {
               </Card>
               <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeExplore')}</p>
             </div>
+            )}
         </div>
 
-        {user && (
+        {user && isOn('progress') && (
           <section className="mb-8">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-sm font-bold uppercase tracking-widest text-gray-500">{t('dash.sectionProgress')}</h2>
@@ -610,6 +616,7 @@ export default function DashboardPage() {
               </Card>
               <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeScore')}</p>
             </div>
+            {isOn('shop') && (
             <div className="flex flex-col">
               <Card
                 surfaceImage={cardArt('shop')}
@@ -632,6 +639,8 @@ export default function DashboardPage() {
               </Card>
               <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeShop')}</p>
             </div>
+            )}
+            {(isOn('pet') || isOn('looks')) && (
             <div className="flex flex-col">
               <Card
                 surfaceImage={cardArt('decorations')}
@@ -646,7 +655,9 @@ export default function DashboardPage() {
               </Card>
               <p className="text-xs text-gray-600 text-center mt-2 px-1 leading-snug">{t('dash.purposeDecorations')}</p>
             </div>
+            )}
           </div>
+          {isOn('pet') && (
           <div
             id="pet-area"
             title={t('dash.purposePet')}
@@ -717,6 +728,7 @@ export default function DashboardPage() {
 
             <InlinePet />
           </div>
+          )}
         </div>
         </>
         )}

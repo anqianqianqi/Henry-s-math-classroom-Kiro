@@ -8,12 +8,15 @@ import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/Card'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { withoutOff } from '@/lib/widgets/registry'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 
 export default function DecorationsPage() {
   const router = useRouter()
   const supabase = createClient()
   const [isAdmin, setIsAdmin] = useState(false)
   const { t } = useLanguage()
+  const { isOn } = useWidgets()
 
   useEffect(() => {
     async function checkRole() {
@@ -100,7 +103,7 @@ export default function DecorationsPage() {
         <p className="text-gray-500 mb-8">{t('decor.intro')}</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          {decorations.map(d => (
+          {withoutOff(decorations, isOn).map(d => (
             <Card key={d.href} className="cursor-pointer hover:shadow-lg transition-shadow" onClick={() => router.push(d.href)}>
               <Card.Body>
                 <div className="text-5xl mb-4">{d.icon}</div>
@@ -119,7 +122,7 @@ export default function DecorationsPage() {
               <span>🔧</span> {t('decor.adminTools')}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              {adminItems.map(d => (
+              {withoutOff(adminItems, isOn).map(d => (
                 <Card key={d.href} className="cursor-pointer hover:shadow-lg transition-shadow border-amber-200 bg-amber-50" onClick={() => router.push(d.href)}>
                   <Card.Body>
                     <div className="text-5xl mb-4">{d.icon}</div>

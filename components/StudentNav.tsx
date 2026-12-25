@@ -21,6 +21,8 @@ import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import type { TranslationKey } from '@/lib/i18n/catalog'
+import { withoutOff } from '@/lib/widgets/registry'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 
 const TABS: { href: string; icon: string; label: TranslationKey; match: string[] }[] = [
   { href: '/dashboard', icon: '🏠', label: 'nav.home', match: ['/dashboard'] },
@@ -56,6 +58,7 @@ export function activeTab(pathname: string | null): string | null {
 export function StudentNav() {
   const { t } = useLanguage()
   const pathname = usePathname()
+  const { isOn } = useWidgets()
   const [signedIn, setSignedIn] = useState(false)
 
   useEffect(() => {
@@ -79,7 +82,7 @@ export function StudentNav() {
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <ul className="flex justify-around sm:justify-center sm:gap-1 bg-white/95 backdrop-blur border-t border-gray-200 sm:border sm:rounded-2xl sm:shadow-lg sm:px-2">
-          {TABS.map(tab => {
+          {withoutOff(TABS, isOn).map(tab => {
             const on = tab.href === active
             return (
               <li key={tab.href} className="flex-1 sm:flex-none">

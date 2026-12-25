@@ -582,7 +582,7 @@ export const admin = {
   'adminHome.groupProblems': { en: 'Problems', zh: '题目' },
   'adminHome.groupClasses': { en: 'Classes', zh: '班级' },
   'adminHome.groupStore': { en: 'Store', zh: '商店' },
-  'adminHome.groupLooks': { en: 'Looks', zh: '外观' },
+  'adminHome.groupLooks': { en: 'Site and looks', zh: '网站与外观' },
   'adminHome.linkChallenges': { en: 'Challenges and week grid', zh: '挑战题与周计划' },
   'adminHome.linkBank': { en: 'Challenge bank', zh: '题库' },
   'adminHome.linkGrading': { en: 'Grading', zh: '批改' },
