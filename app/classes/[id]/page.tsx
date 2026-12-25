@@ -319,7 +319,7 @@ export default function ClassDetailPage() {
         </div>
 
         <div className="grid gap-6">
-          <ClassNotesCard notes={notes} />
+          {isOn('notes') && <ClassNotesCard notes={notes} />}
 
           <Card>
             <Card.Header>

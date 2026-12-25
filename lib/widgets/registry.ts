@@ -13,7 +13,7 @@
 import type { TranslationKey } from '@/lib/i18n/catalog'
 
 export type WidgetId =
-  | 'quizzes' | 'ask' | 'progress' | 'shop' | 'pet' | 'looks' | 'manga' | 'announcements' | 'explore'
+  | 'quizzes' | 'ask' | 'progress' | 'shop' | 'pet' | 'looks' | 'manga' | 'announcements' | 'explore' | 'notes'
 
 export interface Widget {
   id: WidgetId
@@ -27,6 +27,7 @@ export interface Widget {
 
 export const WIDGETS: Widget[] = [
   { id: 'quizzes', name: 'widget.quizzes', description: 'widget.quizzesDesc', removal: 'widget.quizzesOff', paths: ['/quiz'] },
+  { id: 'notes', name: 'widget.notes', description: 'widget.notesDesc', removal: 'widget.notesOff', paths: [] },
   { id: 'ask', name: 'widget.ask', description: 'widget.askDesc', removal: 'widget.askOff', paths: ['/bubble-room', '/classes/*/bubble-room'] },
   { id: 'progress', name: 'widget.progress', description: 'widget.progressDesc', removal: 'widget.progressOff', paths: ['/progress'] },
   { id: 'shop', name: 'widget.shop', description: 'widget.shopDesc', removal: 'widget.shopOff', paths: ['/shop', '/admin/shop'] },
