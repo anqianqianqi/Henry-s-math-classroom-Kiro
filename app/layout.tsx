@@ -5,6 +5,8 @@ import { LanguageProvider } from '@/lib/i18n/LanguageProvider'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { RegionWelcomeCard } from '@/components/ui/RegionWelcomeCard'
 import { StudentNav } from '@/components/StudentNav'
+import { WidgetGate } from '@/components/WidgetGate'
+import { WidgetsProvider } from '@/lib/widgets/WidgetsProvider'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +38,8 @@ export default function RootLayout({
         {/* Provider and switcher live here so the control exists on every page.
             PageHeader would have covered only 16 of 36. */}
         <LanguageProvider>
-          {children}
+          <WidgetsProvider>
+          <WidgetGate>{children}</WidgetGate>
           <LanguageSwitcher />
           {/* Inside the provider because it SETS the language, and at the root
               because it must appear once wherever a student happens to land —
@@ -46,6 +49,7 @@ export default function RootLayout({
           <DesktopPetWrapper />
           {/* The same tabs on every student page; it decides where it hides. */}
           <StudentNav />
+          </WidgetsProvider>
         </LanguageProvider>
       </body>
     </html>

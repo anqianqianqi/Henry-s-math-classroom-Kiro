@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 
 import { useEffect, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { useRouter, useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/Card'
@@ -40,6 +41,7 @@ interface ChallengeSubmission {
 
 export default function StudentHistoryPage() {
   const { t } = useLanguage()
+  const { isOn } = useWidgets()
   const router = useRouter()
   const params = useParams()
   const studentId = params.studentId as string
@@ -186,10 +188,12 @@ export default function StudentHistoryPage() {
                 <p className="text-sm text-gray-500">{t('students.byTopic')}</p>
               </div>
               {/* The full Progress page, exactly as the student sees it. */}
-              <a href={`/progress?student=${studentId}`}
-                className="shrink-0 text-sm font-semibold text-primary-700 hover:text-primary-800">
-                {t('progress.seeAll')} →
-              </a>
+              {isOn('progress') && (
+                <a href={`/progress?student=${studentId}`}
+                  className="shrink-0 text-sm font-semibold text-primary-700 hover:text-primary-800">
+                  {t('progress.seeAll')} →
+                </a>
+              )}
             </div>
             <StudentStudyCurve userId={studentId} />
           </div>

@@ -38,6 +38,7 @@ export const ADMIN_TOOL_GROUPS: Array<{ title: TranslationKey; links: AdminTool[
   {
     title: 'adminHome.groupLooks',
     links: [
+      { href: '/admin/widgets', label: 'widget.title' },
       { href: '/admin/book-skins', label: 'adminHome.linkBookSkins' },
       { href: '/admin/challenge-rooms', label: 'adminHome.linkRooms' },
       { href: '/admin/book-bundles', label: 'adminHome.linkBundles' },

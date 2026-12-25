@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 
 import { useEffect, useRef, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -56,6 +57,7 @@ function getStageLabel(
 
 export default function PetPage() {
   const { t } = useLanguage()
+  const { isOn } = useWidgets()
   const [loading, setLoading] = useState(true)
   const [pet, setPet] = useState<StudentPet | null>(null)
   const [accessories, setAccessories] = useState<AccessoryItem[]>([])
@@ -471,12 +473,14 @@ export default function PetPage() {
               <p className="text-2xl font-bold text-primary-600">{balance} <span className="text-sm font-normal text-gray-400">pts</span></p>
             </div>
           </div>
-          <Link
-            href="/shop"
-            className="bg-primary-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-primary-700 transition-colors"
-          >
-            {t('pet.goToShop')} 🛍️
-          </Link>
+          {isOn('shop') && (
+            <Link
+              href="/shop"
+              className="bg-primary-600 text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-primary-700 transition-colors"
+            >
+              {t('pet.goToShop')} 🛍️
+            </Link>
+          )}
         </div>
 
         {isEgg ? (

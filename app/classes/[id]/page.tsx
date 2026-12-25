@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { useRouter, useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/Button'
@@ -39,6 +40,7 @@ interface Member {
 
 export default function ClassDetailPage() {
   const { t } = useLanguage()
+  const { isOn } = useWidgets()
   const [classData, setClassData] = useState<Class | null>(null)
   const [members, setMembers] = useState<Member[]>([])
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
@@ -248,7 +250,7 @@ export default function ClassDetailPage() {
           </div>
           <div className="flex gap-2">
             {/* Bubble Room button — accessible to teachers and enrolled students */}
-            {(userRole === 'teacher' || isEnrolled) && (
+            {isOn('ask') && (userRole === 'teacher' || isEnrolled) && (
               <Button
                 variant="secondary"
                 size="sm"

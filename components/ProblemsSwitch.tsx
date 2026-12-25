@@ -13,6 +13,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import { isAnyTime } from '@/lib/quiz/core'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 
 /** Open, not handed in, and either dated or already started: open-any-time practice is not a to-do. */
 export function waiting(q: { state: string; attempt: string; closesAt: string }): boolean {
@@ -21,6 +22,7 @@ export function waiting(q: { state: string; attempt: string; closesAt: string })
 
 export function ProblemsSwitch({ current, openTests }: { current: 'daily' | 'mock'; openTests?: number }) {
   const { t } = useLanguage()
+  const { isOn } = useWidgets()
   const [count, setCount] = useState(openTests ?? 0)
 
   useEffect(() => {
@@ -35,6 +37,9 @@ export function ProblemsSwitch({ current, openTests }: { current: 'daily' | 'moc
       .catch(() => {})
     return () => { cancelled = true }
   }, [openTests])
+
+  // One tab is not a choice.
+  if (!isOn('quizzes')) return null
 
   const tab = (id: 'daily' | 'mock', href: string, label: string, badge?: number) => (
     <Link href={href} aria-current={current === id ? 'page' : undefined}

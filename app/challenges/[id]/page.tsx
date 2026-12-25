@@ -13,6 +13,7 @@ import { HenryProblemSheet } from '@/components/HenryProblemSheet'
 import { pageNativeHenryTheme } from '@/lib/henry-theme'
 import { useIsDesktop } from '@/lib/hooks/useIsDesktop'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { readStoredHenryProblem } from '@/lib/henryproblem'
 import { useUserBadges } from '@/lib/hooks/useUserBadges'
 import { UserNameWithBadges } from '@/components/UserNameWithBadges'
@@ -118,6 +119,7 @@ export default function ChallengePage() {
   const [visibleComments, setVisibleComments] = useState<{[submissionId: string]: number}>({})
   const COMMENTS_INCREMENT = 5
   const { t, language } = useLanguage()
+  const { isOn } = useWidgets()
   // Tag names have a row per language in challenge_tag_names, so they follow
   // the global UI language rather than a second, separate control.
   const tagLang = language
@@ -1626,7 +1628,7 @@ export default function ChallengePage() {
               <>
                 {/* Desktop: show all buttons */}
                 <div className="hidden sm:flex items-center gap-2">
-                  {isAdmin && (
+                  {isAdmin && isOn('manga') && (
                     <Button variant="primary" size="sm"
                       onClick={() => router.push(`/admin/manga-studio?challengeId=${params.id}`)}>
                       {t('manga.create')}
@@ -1659,7 +1661,7 @@ export default function ChallengePage() {
                   </button>
                   {showMenu && (
                     <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 z-50 min-w-[120px]">
-                      {isAdmin && (
+                      {isAdmin && isOn('manga') && (
                         <button onClick={() => { router.push(`/admin/manga-studio?challengeId=${params.id}`); setShowMenu(false) }}
                           className="w-full text-left px-4 py-2 text-sm font-bold text-primary-600 hover:bg-primary-50">{t('manga.create')}</button>
                       )}
@@ -2134,7 +2136,7 @@ export default function ChallengePage() {
         </ChallengeBookShell>
 
         {/* Ask About This Challenge button — shown when challenge is assigned to at least one class (Req 1.2, 1.3) */}
-        {assignedClassIds.length > 0 && (!challenge.challenge_date || challenge.challenge_date <= schoolDateString()) && (
+        {isOn('ask') && assignedClassIds.length > 0 && (!challenge.challenge_date || challenge.challenge_date <= schoolDateString()) && (
           <div className="mb-6 flex justify-center">
             <a
               href={`/bubble-room?challengeId=${challenge.id}`}

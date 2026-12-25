@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic'
 import { ART_STYLES } from '@/lib/art-styles'
 import React, { useEffect, useRef, useState } from 'react'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Card } from '@/components/ui/Card'
@@ -538,6 +539,7 @@ function SkinPicker({
   onManage?: (skin: BookSkin) => void
 }) {
   const { t } = useLanguage()
+  const { isOn } = useWidgets()
   const defaultSkin = skins.find(s => s.is_default) ?? null
 
   return (
@@ -584,6 +586,7 @@ function SkinPicker({
               )}
             </div>
           ))}
+          {isOn('shop') && (
           <div
             className="rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center text-center p-4 cursor-pointer hover:border-amber-300 hover:bg-amber-50 transition-colors"
             style={{ aspectRatio: String(previewAspect) }}
@@ -592,6 +595,7 @@ function SkinPicker({
             <div className="text-2xl mb-1">🛍️</div>
             <p className="text-xs font-medium text-gray-500">{t('skins.moreInShop')}</p>
           </div>
+          )}
         </div>
       </Card.Body>
     </Card>

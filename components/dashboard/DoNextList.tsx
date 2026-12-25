@@ -22,6 +22,7 @@ import { raiseVars, type PaperPalette } from '@/lib/ui/paperCard'
 import type { TodoItem, TodoKind, WeekSummary } from '@/lib/dashboard/todo'
 import type { StudentQuizListItem } from '@/lib/quiz/server'
 import { isAnyTime } from '@/lib/quiz/core'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 
 const KIND_LABEL: Record<TodoKind, TranslationKey> = {
   fix: 'dash.todoFix',
@@ -67,6 +68,7 @@ export function DoNextList({
 }: DoNextListProps) {
   const { t, language } = useLanguage()
   const router = useRouter()
+  const { isOn } = useWidgets()
   const [expanded, setExpanded] = useState(false)
   const [quizzes, setQuizzes] = useState<StudentQuizListItem[]>([])
 
@@ -93,7 +95,7 @@ export function DoNextList({
     language === 'zh' ? 'zh-CN' : 'en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 
   const rows: Row[] = [
-    ...quizzes.map(q => ({
+    ...(isOn('quizzes') ? quizzes : []).map(q => ({
       key: `quiz-${q.id}`,
       mark: '⏱️',
       label: t('quiz.todoLabel'),
@@ -124,7 +126,7 @@ export function DoNextList({
       action: t('dash.todoRead'),
       onClick: () => onOpenComment?.(c),
     })),
-    ...(openBubbles > 0 ? [{
+    ...(openBubbles > 0 && isOn('ask') ? [{
       key: 'bubbles',
       mark: '🫧',
       label: t('nav.bubbleRoom'),
@@ -168,7 +170,7 @@ export function DoNextList({
         <div className="text-sm rounded-xl border px-4 py-4 text-center" style={{ backgroundColor: palette.chipDone, borderColor: palette.rule, color: palette.doneInk }}>
           <span className="text-3xl block mb-1" aria-hidden="true">🎉</span>
           <span className="font-semibold block">{t('dash.todoAllDone')}</span>
-          <span className="text-xs block mt-0.5">{t('dash.todoAllDoneHint')}</span>
+          <span className="text-xs block mt-0.5">{t(isOn('ask') ? 'dash.todoAllDoneHint' : 'dash.todoAllDoneHintNoAsk')}</span>
           <button type="button" onClick={onMoreProblems}
             className="mt-3 text-sm font-semibold px-4 py-1.5 rounded-full"
             style={{ background: palette.doneInk, color: palette.chipDone }}>
