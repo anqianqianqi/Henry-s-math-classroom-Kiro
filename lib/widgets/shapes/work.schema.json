@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "work",
+  "description": "Assigned work: one line for each class a homework is given to.",
+  "type": "object",
+  "required": [
+    "format",
+    "work"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "enum": [
+        1
+      ]
+    },
+    "work": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "land",
+          "class",
+          "session",
+          "students",
+          "widget",
+          "form",
+          "item",
+          "title",
+          "status",
+          "opensAt",
+          "dueAt",
+          "closesAt",
+          "score",
+          "skills",
+          "assignedAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/key"
+          },
+          "land": {
+            "$ref": "#/$defs/id"
+          },
+          "class": {
+            "$ref": "#/$defs/key"
+          },
+          "session": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "students": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/$defs/key"
+            }
+          },
+          "widget": {
+            "$ref": "#/$defs/id"
+          },
+          "form": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item": {
+            "$ref": "#/$defs/key"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "open",
+              "paused",
+              "closed"
+            ]
+          },
+          "opensAt": {
+            "$ref": "#/$defs/time"
+          },
+          "dueAt": {
+            "$ref": "#/$defs/time"
+          },
+          "closesAt": {
+            "$ref": "#/$defs/time"
+          },
+          "score": {
+            "type": "object",
+            "required": [
+              "kind",
+              "outOf"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "none",
+                  "points",
+                  "skills"
+                ]
+              },
+              "outOf": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "assignedAt": {
+            "$ref": "#/$defs/time"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    },
+    "text": {
+      "type": "object",
+      "required": [
+        "en",
+        "zh"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "zh": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "time": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(:\\d\\d(\\.\\d+)?)?(Z|[+-]\\d\\d:\\d\\d)$"
+    }
+  }
+}

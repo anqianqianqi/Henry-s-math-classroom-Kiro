@@ -24,7 +24,7 @@ import { join } from 'node:path'
  * the test pass — the point is that the next person has to think about it.
  */
 
-const ROOTS = ['app', 'components']
+const ROOTS = ['app', 'components', 'widgets']
 
 /** Attributes whose value is read aloud or shown on hover. */
 const VISIBLE_ATTRS = ['aria-label', 'placeholder', 'title']
