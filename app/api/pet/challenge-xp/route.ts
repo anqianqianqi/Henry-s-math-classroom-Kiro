@@ -1,6 +1,7 @@
 // app/api/pet/challenge-xp/route.ts
 // Grants +10 XP to a student's pet on first challenge submission.
 // Resubmissions are ignored (checked via challenge_id).
+// Pet only: shop points come from scores, through a trigger on challenge_submissions.
 
 import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
 import { cookies } from 'next/headers'
@@ -68,23 +69,6 @@ export async function POST(request: Request) {
         updated_at:      new Date().toISOString(),
       })
       .eq('user_id', userId)
-
-    // Grant 10 points to wallet
-    const { data: wallet } = await supabase
-      .from('student_wallets')
-      .select('total_earned, spendable_balance')
-      .eq('user_id', userId)
-      .single()
-
-    if (wallet) {
-      await supabase
-        .from('student_wallets')
-        .update({
-          total_earned:      (wallet.total_earned ?? 0) + CHALLENGE_XP,
-          spendable_balance: (wallet.spendable_balance ?? 0) + CHALLENGE_XP,
-        })
-        .eq('user_id', userId)
-    }
 
     return NextResponse.json({ ok: true, xp_gained: CHALLENGE_XP, new_xp: newXp, new_stage: newStage }, { status: 200 })
   } catch (err) {
