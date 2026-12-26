@@ -1,11 +1,13 @@
 // components/pet/AccessoryInventory.tsx
 // Lists owned accessories with equip/unequip toggles.
-// Shows an empty-state message directing to the shop when no accessories are owned.
+// Shows an empty-state message when no accessories are owned, pointing to the shop while there is one.
 
 'use client'
 
 import Image from 'next/image'
 import Link from 'next/link'
+import { useLanguage } from '@/lib/i18n/LanguageProvider'
+import { useWidgets } from '@/lib/widgets/WidgetsProvider'
 import type { AccessoryItem } from '@/lib/types/pet'
 
 interface AccessoryInventoryProps {
@@ -23,23 +25,29 @@ export default function AccessoryInventory({
   onUnequip,
   className = '',
 }: AccessoryInventoryProps) {
+  const { t } = useLanguage()
+  const { isOn } = useWidgets()
   if (accessories.length === 0) {
     return (
       <div
         className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 px-6 py-12 text-center ${className}`}
         role="status"
-        aria-label="No accessories owned"
+        aria-label={t('pet.noAccessories')}
       >
         <span className="text-4xl" aria-hidden="true">🎒</span>
         <p className="text-sm text-gray-500">
-          No accessories yet —{' '}
-          <Link
-            href="/shop"
-            className="font-semibold text-violet-600 underline underline-offset-2 hover:text-violet-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-1 rounded"
-          >
-            visit the Shop
-          </Link>{' '}
-          to get some!
+          {t('pet.noAccessories')}
+          {isOn('shop') && (
+            <>
+              {' '}
+              <Link
+                href="/shop"
+                className="font-semibold text-violet-600 underline underline-offset-2 hover:text-violet-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-1 rounded"
+              >
+                {t('pet.goToShop')}
+              </Link>
+            </>
+          )}
         </p>
       </div>
     )

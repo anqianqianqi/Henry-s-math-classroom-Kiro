@@ -50,3 +50,21 @@ their `.henryproblem` snapshot, and tag names have a row per language in
 Translate it in the same change. A feature that ships English-only leaves half a
 page in the wrong language for every Chinese reader, and nobody finds out until
 one of them says so.
+
+## Checks that run on every change
+
+`.github/workflows/checks.yml` runs these on each pull request. A failure means
+a student would see something broken, or a rule below was missed.
+
+- **Every page opens**, for a visitor, a student and a teacher, and again with
+  each widget off (`npm run test:pages`, see `e2e/README.md`). A new page goes in
+  `e2e/pageList.ts`.
+- **No new code file over 400 lines**, and long ones do not grow
+  (`lib/__tests__/file-size.test.ts`). Split by job; do not raise the numbers.
+- **Page weight**: home at most 237 kB of code, a problem page 328 kB
+  (`npm run test:weight` after a build).
+- **Widget packages**: files in `widgets/*/web` get their data as props. No
+  database, no `fetch`, no `next/*`.
+
+Tests use made-up people and a made-up database. Never put a real student, a
+real key or the live address in one: this repository is public.
