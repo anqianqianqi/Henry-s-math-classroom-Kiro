@@ -649,8 +649,7 @@ export default function ChallengePage() {
               type: 'new_comment',
               title: 'New Comment',
               message: `${commenterName} commented on a solution for "${challenge?.title}"`,
-              link: `/challenges/${params.id}`,
-              is_read: false
+              link: `/challenges/${params.id}`
             })
           }
         } catch (notifErr) {

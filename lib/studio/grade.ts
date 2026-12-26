@@ -95,7 +95,6 @@ export async function gradeSubmission(supabase: Db, input: GradeInput): Promise<
       title: 'Challenge graded',
       message: `You received ${score}/${input.maxPoints} on "${title}"`,
       link: input.link,
-      is_read: false,
     }]
     if (comment) {
       rows.push({
@@ -104,7 +103,6 @@ export async function gradeSubmission(supabase: Db, input: GradeInput): Promise<
         title: 'New comment',
         message: `${input.teacherName || 'Your teacher'} commented on your solution for "${title}"`,
         link: input.link,
-        is_read: false,
       })
     }
     // A failed notification must not undo a saved grade, so it only reports.
