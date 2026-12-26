@@ -5,6 +5,7 @@ One folder per widget. The same package runs on the live site and in the offline
 ```
 widgets/<id>/widget.json   what it is, in the shape lib/widgets/shapes/widget.schema.json
 widgets/<id>/web/          its website parts: ClassSection, HomeCard, Page (only those it uses)
+widgets/<id>/page/         only if needed: plain drawing code the app and the website share
 widgets/<id>/NOTE.md       one page for whoever fixes it next
 ```
 
