@@ -29,6 +29,7 @@
 
 import { NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { isTeacherUser } from '@/lib/classes/classPagesServer'
 import { join } from 'path'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
@@ -420,14 +421,13 @@ export async function GET(req: NextRequest) {
   const isSecretAuth = bootstrapSecret && token === bootstrapSecret
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
 
-  if (!isSecretAuth && !testMode) {
+  if (!isSecretAuth) {
     const supabaseUser = createClient(SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
       global: { headers: { Authorization: `Bearer ${token}` } },
     })
     const { data: { user } } = await supabaseUser.auth.getUser()
-    if (!user) {
-      return new Response('Unauthorized', { status: 401 })
-    }
+    if (!user) return new Response('Unauthorized', { status: 401 })
+    if (!(await isTeacherUser(supabase, user.id))) return new Response('Teacher only', { status: 403 })
   }
 
   // Collect problem info
