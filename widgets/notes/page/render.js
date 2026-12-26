@@ -43,7 +43,8 @@
 
     const card = b => {
       const shown = edit ? b.t : b.t.filter(full);
-      const name = L.fixed[b.k] ? fx(...L.fixed[b.k]) : CARDS[b.k];
+      const [en, zh] = L.fixed[b.k] || [];
+      const name = zh ? fx(en || CARDS[b.k], zh.replace('{teacher}', o.style.teacher)) : CARDS[b.k];
       let inside;
       if (b.k === 'cat') {
         const q = {en: 'What did the student ask?', zh: '学生问了什么？'}, a = {en: 'Your answer', zh: '老师的回答'};

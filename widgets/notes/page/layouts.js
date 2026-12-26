@@ -23,7 +23,8 @@
     id: 'reading', name: ['Reading lesson', '阅读课'], math: false, css: ['base', 'reading'],
     cards: ['ask', 'say', 'cat', 'spark', 'try', 'end', 'take'],
     names: {ask: '{teacher} asks', say: '{teacher} says', cat: 'A student asks', spark: 'Clue', try: 'Your turn', end: 'Main idea', take: 'Remember'},
-    fixed: {spark: ['Clue', '线索'], try: ['Your turn', '轮到你'], end: ['Main idea', '主要意思'], take: ['Remember', '记住']},
+    // No English here: the teacher's own name for the card is used.
+    fixed: {ask: ['', '{teacher} 提问'], say: ['', '{teacher} 说'], cat: ['', '有同学问'], spark: ['Clue', '线索'], try: ['Your turn', '轮到你'], end: ['Main idea', '主要意思'], take: ['Remember', '记住']},
     voices: [['say', 'teacher'], ['cat', 'student', 'A student'], ['spark', 'none', 'Clue']],
     blocks: [['text', 'Passage'], ['words', 'New words'], ['four', 'Who, what, how, why'], ['compare', 'Side by side'], ['pic', 'Picture'], ['blank', 'Drawing space'], ['log', 'Student answers']],
     part: ['Part {n}.', '第 {n} 部分：'], partHint: ['Name this part of the lesson', '给这一部分起个名字'], more: '+ Part', thing: 'part',
