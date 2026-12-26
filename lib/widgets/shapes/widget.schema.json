@@ -227,6 +227,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "public": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

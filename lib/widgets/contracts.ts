@@ -38,7 +38,8 @@ export interface WidgetAbout {
   /** The numbers a homework form adds to a result, named so statistics can show them. */
   facts: { key: string; name: Text }[]
   whenOff: { started: 'finish' | 'stop' }
-  owns: { tables: string[]; folders: string[] }
+  /** public: the folders, inside those above, that students' pages may read. Missing means none. */
+  owns: { tables: string[]; folders: string[]; public?: string[] }
 }
 
 export interface WidgetChoice { on: boolean; form?: string | null; settings?: Record<string, unknown> }
