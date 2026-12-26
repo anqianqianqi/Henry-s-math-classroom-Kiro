@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "students",
+  "description": "One account per student, and which land and class they are in.",
+  "type": "object",
+  "required": [
+    "format",
+    "madeUp",
+    "students"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "enum": [
+        1
+      ]
+    },
+    "madeUp": {
+      "type": "boolean"
+    },
+    "students": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "language",
+          "joined"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/key"
+          },
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "en",
+              "zh"
+            ]
+          },
+          "joined": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "land",
+                "class",
+                "from",
+                "until"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "land": {
+                  "$ref": "#/$defs/id"
+                },
+                "class": {
+                  "$ref": "#/$defs/key"
+                },
+                "from": {
+                  "$ref": "#/$defs/time"
+                },
+                "until": {
+                  "$ref": "#/$defs/time"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    },
+    "text": {
+      "type": "object",
+      "required": [
+        "en",
+        "zh"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "zh": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "time": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(:\\d\\d(\\.\\d+)?)?(Z|[+-]\\d\\d:\\d\\d)$"
+    }
+  }
+}

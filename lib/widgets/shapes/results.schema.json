@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "results",
+  "description": "Results: one line for each student on each assigned work, once they start.",
+  "type": "object",
+  "required": [
+    "format",
+    "results"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "enum": [
+        1
+      ]
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "work",
+          "student",
+          "land",
+          "status",
+          "late",
+          "attempts",
+          "startedAt",
+          "handedInAt",
+          "gradedAt",
+          "returnedAt",
+          "seconds",
+          "score",
+          "detail",
+          "facts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "work": {
+            "$ref": "#/$defs/key"
+          },
+          "student": {
+            "$ref": "#/$defs/key"
+          },
+          "land": {
+            "$ref": "#/$defs/id"
+          },
+          "status": {
+            "enum": [
+              "started",
+              "handed-in",
+              "graded",
+              "returned"
+            ]
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "attempts": {
+            "type": "number",
+            "minimum": 1
+          },
+          "startedAt": {
+            "$ref": "#/$defs/time"
+          },
+          "handedInAt": {
+            "$ref": "#/$defs/time"
+          },
+          "gradedAt": {
+            "$ref": "#/$defs/time"
+          },
+          "returnedAt": {
+            "$ref": "#/$defs/time"
+          },
+          "seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "score": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "points",
+                  "skills"
+                ]
+              },
+              "got": {
+                "type": "number"
+              },
+              "outOf": {
+                "type": "number"
+              },
+              "levels": {
+                "type": "object",
+                "additionalProperties": {
+                  "enum": [
+                    1,
+                    2,
+                    3
+                  ]
+                }
+              }
+            }
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    },
+    "text": {
+      "type": "object",
+      "required": [
+        "en",
+        "zh"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "zh": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "time": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(:\\d\\d(\\.\\d+)?)?(Z|[+-]\\d\\d:\\d\\d)$"
+    }
+  }
+}
