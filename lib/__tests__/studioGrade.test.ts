@@ -65,7 +65,6 @@ describe('gradeSubmission', () => {
       title: 'Challenge graded',
       message: 'You received 7/10 on "Exponent 11"',
       link: '/challenges/ch-1',
-      is_read: false,
     }])
   })
 
@@ -82,6 +81,10 @@ describe('gradeSubmission', () => {
     expect(graded.type).toBe('homework_graded')
     expect(commented).toMatchObject({ type: 'new_comment', user_id: 'student-1', link: '/challenges/ch-1' })
     expect(commented.message).toContain('Henry commented')
+    // The live table calls it `read` and fills it in itself; an unknown column refuses the whole insert.
+    for (const row of [graded, commented]) {
+      expect(Object.keys(row).sort()).toEqual(['link', 'message', 'title', 'type', 'user_id'])
+    }
   })
 
   it('does not notify a teacher grading their own test hand-in', async () => {
