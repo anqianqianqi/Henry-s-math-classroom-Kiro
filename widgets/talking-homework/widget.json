@@ -1,0 +1,188 @@
+{
+  "format": 1,
+  "id": "talking-homework",
+  "version": "1.0.0",
+  "kind": "homework",
+  "name": {
+    "en": "Talking homework",
+    "zh": "口语作业"
+  },
+  "description": {
+    "en": "Students explain a class topic to visitors in a picture story, by speaking or typing.",
+    "zh": "学生在图画故事里，用说或打字的方式向来访者讲解课上的内容。"
+  },
+  "turnOff": {
+    "en": "No new talking homework can be made or started. Homework already started can be finished, and results are kept.",
+    "zh": "不能再制作或开始新的口语作业。已经开始的可以做完，成绩会保留。"
+  },
+  "forms": [
+    {
+      "id": "explain-it",
+      "name": {
+        "en": "Explain It",
+        "zh": "我来讲解"
+      }
+    }
+  ],
+  "needs": [
+    "recordings"
+  ],
+  "settings": [
+    {
+      "key": "language",
+      "name": {
+        "en": "Students answer in",
+        "zh": "学生用什么语言回答"
+      },
+      "type": "choice",
+      "default": "en",
+      "choices": [
+        {
+          "id": "en",
+          "name": {
+            "en": "English",
+            "zh": "英文"
+          }
+        },
+        {
+          "id": "any",
+          "name": {
+            "en": "English or Chinese",
+            "zh": "英文或中文"
+          }
+        }
+      ]
+    },
+    {
+      "key": "tries",
+      "name": {
+        "en": "Answers allowed for each visitor",
+        "zh": "每位来访者可回答几次"
+      },
+      "type": "number",
+      "default": 4,
+      "min": 2,
+      "max": 6
+    },
+    {
+      "key": "replies",
+      "name": {
+        "en": "Visitors use",
+        "zh": "来访者使用"
+      },
+      "type": "choice",
+      "default": "natural",
+      "choices": [
+        {
+          "id": "fixed",
+          "name": {
+            "en": "Only lines the teacher approved",
+            "zh": "只用老师批准的话"
+          }
+        },
+        {
+          "id": "natural",
+          "name": {
+            "en": "Natural AI replies",
+            "zh": "AI 自然回答"
+          }
+        }
+      ]
+    },
+    {
+      "key": "voiceCopy",
+      "name": {
+        "en": "Use the AI copy of the teacher's voice",
+        "zh": "使用老师声音的 AI 副本"
+      },
+      "type": "yesno",
+      "default": false
+    }
+  ],
+  "web": {
+    "menu": false,
+    "homeCard": false,
+    "classSection": true,
+    "paths": [
+      "talking-homework"
+    ]
+  },
+  "app": {
+    "group": "homework",
+    "tabs": [
+      "talking-homework"
+    ],
+    "order": 20
+  },
+  "score": "skills",
+  "facts": [
+    {
+      "key": "visitors",
+      "name": {
+        "en": "Visitors",
+        "zh": "来访者"
+      }
+    },
+    {
+      "key": "visitorsHelped",
+      "name": {
+        "en": "Visitors who understood",
+        "zh": "听懂的来访者"
+      }
+    },
+    {
+      "key": "visitorsAlone",
+      "name": {
+        "en": "Visitors helped without the teacher's hints",
+        "zh": "没有用提示就讲明白的来访者"
+      }
+    },
+    {
+      "key": "helpUsed",
+      "name": {
+        "en": "Hints used",
+        "zh": "用了几次提示"
+      }
+    },
+    {
+      "key": "words",
+      "name": {
+        "en": "Words to use",
+        "zh": "要用的单词"
+      }
+    },
+    {
+      "key": "wordsUsed",
+      "name": {
+        "en": "Words used",
+        "zh": "用到的单词"
+      }
+    },
+    {
+      "key": "warmupWords",
+      "name": {
+        "en": "Warm-up words",
+        "zh": "热身单词"
+      }
+    },
+    {
+      "key": "warmupFirstTry",
+      "name": {
+        "en": "Warm-up words right the first time",
+        "zh": "第一次就答对的热身单词"
+      }
+    }
+  ],
+  "whenOff": {
+    "started": "finish"
+  },
+  "owns": {
+    "tables": [],
+    "folders": [
+      "Homework/Explain It"
+    ],
+    "public": [
+      "Homework/Explain It/website"
+    ]
+  }
+}

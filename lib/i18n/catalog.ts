@@ -23,6 +23,7 @@
  *   messages/progress.ts     the Progress page and class progress
  *   messages/quiz.ts         mock quizzes, for students and teachers
  *   messages/widgets.ts      the switches for which features a classroom has
+ *   messages/land.ts         a teacher's land: its pages and the widgets on them
  *
  * ── WHAT IS NOT HERE ────────────────────────────────────────
  * Author-written content, which a catalog cannot cover: class names, challenge
@@ -48,6 +49,7 @@ import { studio } from './messages/studio'
 import { progress } from './messages/progress'
 import { quiz } from './messages/quiz'
 import { widgets } from './messages/widgets'
+import { land } from './messages/land'
 
 export type Language = 'en' | 'zh'
 
@@ -78,6 +80,7 @@ export const catalog = {
   ...progress,
   ...quiz,
   ...widgets,
+  ...land,
 } as const
 
 export type TranslationKey = keyof typeof catalog

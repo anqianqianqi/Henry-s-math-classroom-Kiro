@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "id": "notes",
+  "version": "1.0.0",
+  "kind": "feature",
+  "name": {
+    "en": "Notes",
+    "zh": "笔记"
+  },
+  "description": {
+    "en": "A note for each class, to read again",
+    "zh": "每节课一份笔记，方便复习"
+  },
+  "turnOff": {
+    "en": "Students can no longer open class notes. The notes you made are kept.",
+    "zh": "学生将无法打开课堂笔记。你做过的笔记会保留。"
+  },
+  "forms": [
+    {
+      "id": "math",
+      "name": {
+        "en": "Math lesson",
+        "zh": "数学课"
+      }
+    },
+    {
+      "id": "reading",
+      "name": {
+        "en": "Reading lesson",
+        "zh": "阅读课"
+      }
+    }
+  ],
+  "needs": [],
+  "settings": [],
+  "web": {
+    "menu": true,
+    "homeCard": true,
+    "classSection": false,
+    "paths": [
+      "notes"
+    ]
+  },
+  "app": {
+    "group": "classes",
+    "tabs": [
+      "notes"
+    ],
+    "order": 30
+  },
+  "score": "none",
+  "facts": [],
+  "whenOff": {
+    "started": "stop"
+  },
+  "owns": {
+    "tables": [],
+    "folders": [
+      "Notes"
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "id": "progress",
+  "version": "1.0.0",
+  "kind": "feature",
+  "name": {
+    "en": "Progress",
+    "zh": "学习进度"
+  },
+  "description": {
+    "en": "What each student can do alone, and what to practice",
+    "zh": "每位学生能独立完成什么、还需要练习什么"
+  },
+  "turnOff": {
+    "en": "Students can no longer see their progress. Results are still kept and counted.",
+    "zh": "学生将看不到学习进度。结果仍会保留和统计。"
+  },
+  "forms": [],
+  "needs": [],
+  "settings": [],
+  "web": {
+    "menu": true,
+    "homeCard": true,
+    "classSection": false,
+    "paths": [
+      "progress"
+    ]
+  },
+  "app": null,
+  "score": "none",
+  "facts": [],
+  "whenOff": {
+    "started": "stop"
+  },
+  "owns": {
+    "tables": [],
+    "folders": []
+  }
+}
