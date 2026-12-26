@@ -9,6 +9,8 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest",
+    "test:pages": "node e2e/build.mjs && playwright test",
+    "test:weight": "node scripts/page-weight.mjs",
     "i18n:audit": "node scripts/i18n-audit.mjs",
     "sync:pdfjs": "node scripts/sync-pdfjs.js",
     "postinstall": "npm run sync:pdfjs",
@@ -36,6 +38,7 @@
     "zod": "^3.22.4"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@testing-library/jest-dom": "^6.4.0",
     "@testing-library/react": "^14.2.0",
     "@types/node": "^20",
