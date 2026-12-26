@@ -9,6 +9,7 @@ export const pet = {
   'pet.loading': { en: 'Loading…', zh: '加载中…' },
   'pet.balance': { en: 'Balance', zh: '余额' },
   'pet.goToShop': { en: 'Go to Shop', zh: '前往商店' },
+  'pet.noAccessories': { en: 'No accessories yet.', zh: '还没有配饰。' },
   'pet.accessories': { en: 'Accessories', zh: '配饰' },
   'pet.chooseYourPet': { en: 'Choose Your Pet', zh: '选择您的宠物' },
   'pet.chooseHint': {
