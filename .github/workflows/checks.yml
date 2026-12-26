@@ -1,0 +1,63 @@
+# Runs on every pull request and on every change that reaches the live site.
+# Nothing here has a real key or can reach the live database: the page tests
+# bring their own made-up one (e2e/README.md).
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    name: Code checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests, translations, file sizes and widget rules
+        run: npx vitest run
+
+  pages:
+    name: Every page opens (${{ matrix.part }} of 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Get the test browser
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Build the site with made-up settings
+        run: node e2e/build.mjs
+      - name: Pages are not heavier than allowed
+        run: npm run test:weight
+      - name: Open every page, and turn each widget off
+        run: npx playwright test --shard=${{ matrix.part }}/2
+      - name: Keep pictures of what broke
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: broken-pages-${{ matrix.part }}
+          path: test-results
+          retention-days: 7
+          if-no-files-found: ignore
