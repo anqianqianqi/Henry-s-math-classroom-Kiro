@@ -12,6 +12,7 @@ import { landWidgets } from '@/widgets/web'
 import { LandShell } from './LandShell'
 import { Mark } from './Mark'
 import { StateLine, WorkCard } from './WorkCard'
+import { bigQuestion, wordsOf } from '@/widgets/notes/web/types'
 import { WidgetSlot } from './WidgetSlot'
 import { useWidgetData } from './widgetData'
 import { useLand, useWhen } from './LandContext'
@@ -42,12 +43,12 @@ function Cover() {
       {note.picture && <img className="ld-cover-pic" src={note.picture} alt="" />}
       <div className="ld-cover-text">
         <p>{t('land.lastClass', { date: when.day(last.startsAt) })}</p>
-        <h1>{note.title[lang]}</h1>
-        <p className="ld-hand">{note.question[lang]}</p>
+        <h1>{note.body.title[lang]}</h1>
+        <p className="ld-hand">{bigQuestion(note)?.[lang]}</p>
       </div>
       <div className="ld-cover-foot">
         <ul lang="en">
-          {note.words.slice(0, 4).map(w => <li key={w.word}><Mark job="word" style={style}>{w.word}</Mark></li>)}
+          {wordsOf(note).slice(0, 4).map(w => <li key={w.w}><Mark job="word" style={style}>{w.w}</Mark></li>)}
         </ul>
         <a className="ld-btn" href={href(`/notes/${note.id}`)}>{t('land.readNote')}</a>
       </div>

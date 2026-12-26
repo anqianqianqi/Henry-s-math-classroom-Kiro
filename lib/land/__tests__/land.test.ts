@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { loadLand, shiftWeeks } from '@/offline/source'
+import { loadLand, shiftWeeks, withShared } from '@/offline/source'
 import { land as messages } from '@/lib/i18n/messages/land'
 import { contrast, markStyle, styleVars, type LandStyle } from '@/lib/land/style'
 import { dayOf, doNext, myWork, nextResult, practiseNext, saveResult, sessionsOf, skillRows, weekOf } from '@/lib/land/view'
+import type { LandNote } from '@/lib/land/snapshot'
 import type { Land, Result, Student, Work } from '@/lib/widgets/contracts'
 
 const both = (en: string) => ({ en, zh: en })
@@ -133,5 +134,15 @@ describe('the offline pages', () => {
       expect(text.zh, key).toBeTruthy()
       expect(text.zh.match(/\{\w+\}/g)?.sort() ?? [], key).toEqual(text.en.match(/\{\w+\}/g)?.sort() ?? [])
     }
+  })
+})
+
+describe('class notes offline', () => {
+  const note = (id: string, session: string | null, cls = 'c1') => ({ id, class: cls, session }) as LandNote
+  const ids = (samples: LandNote[], shared: LandNote[]) => withShared(samples, shared).map(n => n.id)
+
+  it('puts a shared note in place of the sample for the same lesson only', () => {
+    expect(ids([note('a', 's1'), note('b', 's2'), note('c', 's1', 'c2')], [note('real', 's1')])).toEqual(['real', 'b', 'c'])
+    expect(ids([note('a', 's1')], [])).toEqual(['a'])
   })
 })

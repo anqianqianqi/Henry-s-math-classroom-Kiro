@@ -28,16 +28,3 @@ export function Mark({ job, style, children }: { job: MarkJob; style: LandStyle;
     </span>
   )
 }
-
-const JOBS: Record<string, MarkJob> = { '*': 'word', _: 'phrase', '[': 'key' }
-
-/** Text where *word*, _phrase_ and [key] carry the teacher's marks. */
-export function Marked({ text, style }: { text: string; style: LandStyle }) {
-  return (
-    <>
-      {text.split(/(\*[^*]+\*|_[^_]+_|\[[^\]]+\])/).map((part, i) => i % 2
-        ? <Mark key={i} job={JOBS[part[0]]} style={style}>{part.slice(1, -1)}</Mark>
-        : part)}
-    </>
-  )
-}

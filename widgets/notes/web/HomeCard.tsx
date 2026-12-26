@@ -6,6 +6,7 @@ import { useT } from '@/lib/i18n/LanguageProvider'
 import type { NotesData } from '@/components/land/widgetData'
 import type { WidgetPartProps } from '@/lib/widgets/contracts'
 import { NoteCovers } from './NoteCovers'
+import { wordsOf } from './types'
 import { Words } from './Words'
 
 export default function HomeCard({ data, style, lang, land, href }: WidgetPartProps<NotesData>) {
@@ -17,7 +18,7 @@ export default function HomeCard({ data, style, lang, land, href }: WidgetPartPr
       <div>
         <h2>{t('notes.words')}</h2>
         <p className="ld-quiet">{t('notes.wordsHint')}</p>
-        <Words words={latest.words} style={style ?? {}} lang={lang} />
+        <Words words={wordsOf(latest)} style={style ?? {}} lang={lang} />
       </div>
       <div>
         <div className="ld-headrow"><h2>{t('notes.title')}</h2><a href={href('/notes')}>{t('notes.all')}</a></div>

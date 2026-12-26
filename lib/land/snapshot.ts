@@ -5,6 +5,7 @@
  */
 
 import type { Land, Lang, Result, Student, Text, Work } from '@/lib/widgets/contracts'
+import type { SharedNote } from '@/widgets/notes/web/types'
 import type { LandStyle } from './style'
 
 /** How a piece of homework looks before it is opened. Its widget keeps the rest. */
@@ -18,18 +19,12 @@ export interface WorkFace {
   page: string | null
 }
 
-export interface LandNote {
-  id: string
-  class: string
-  session: string
-  title: Text
-  question: Text
+/** A class note as students see it, with where its files are. */
+export interface LandNote extends SharedNote {
+  /** Address of the picture on its cover, or null. */
   picture: string | null
-  /** The page they read. *word*, _phrase_ and [key] are drawn with the teacher's marks. */
-  passage: string[]
-  words: { word: string; part: string; say: string; meaning: Text; example: string }[]
-  built: Record<'who' | 'what' | 'how' | 'why', Text> | null
-  idea: Text
+  /** Address of the folder that holds <note id>/pics. */
+  folder: string
 }
 
 export interface LandSnapshot {

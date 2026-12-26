@@ -18,8 +18,8 @@ export function NoteCovers({ notes, lang, timeZone, href }: {
         <li key={n.id}>
           <a href={href(`/notes/${n.id}`)}>
             {n.picture && <img src={n.picture} alt="" loading="lazy" />}
-            <span>{n.at && date.format(Date.parse(n.at))}</span>
-            <b>{n.title[lang]}</b>
+            <span>{date.format(Date.parse(n.at))}</span>
+            <b>{n.body.title[lang]}</b>
           </a>
         </li>
       ))}

@@ -13,7 +13,11 @@ import type { Land, Result, Student, Text, Work } from '@/lib/widgets/contracts'
 import type { LandNote, LandSnapshot, WorkFace } from '@/lib/land/snapshot'
 import type { LandStyle } from '@/lib/land/style'
 import { saveResult } from '@/lib/land/view'
+import { coverOf, type NoteLine, type SharedNote } from '@/widgets/notes/web/types'
 
+const NOTES = 'Notes/shared/'
+/** Notes to read before the teacher has shared any. */
+const NOTES_SAMPLE = 'Website/notes/'
 const TALK = 'Homework/Explain It/website'
 /** Finished homework to try before the teacher has approved any. */
 const TALK_SAMPLE = 'Website/sample-homework'
@@ -65,12 +69,14 @@ async function read(base: string, name: string): Promise<Record<FileName, any>> 
     if (!(await script(`${base}Website/files.js`)) || !window.LAND_FILES) throw new LandProblem('noLand', { name })
     return window.LAND_FILES as Record<FileName, any>
   }
-  const entries = await Promise.all(FILES.map(async file => {
+  const load = async (file: FileName) => {
     const answer = await fetch(base + file, { cache: 'no-store' })
     if (!answer.ok) throw file === 'Land/land.json' ? new LandProblem('noLand', { name }) : new LandProblem('badFile', { file })
     try { return [file, await answer.json()] } catch { throw new LandProblem('badFile', { file }) }
-  }))
-  return Object.fromEntries(entries)
+  }
+  // The land first: without it the other files say nothing useful.
+  const land = await load('Land/land.json')
+  return Object.fromEntries([...await Promise.all(FILES.filter(f => f !== 'Land/land.json').map(load)), land])
 }
 
 /** The homework that can be opened now: what the teacher approved, then the sample. */
@@ -89,6 +95,28 @@ async function talkPages(base: string) {
   return found
 }
 
+/** Notes the teacher finished and shared. A page opened by double-click cannot read them. */
+async function sharedNotes(base: string): Promise<LandNote[]> {
+  if (fromFile()) return []
+  const get = async <T,>(file: string): Promise<T | null> => {
+    const answer = await fetch(base + NOTES + file, { cache: 'no-store' }).catch(() => null)
+    return answer?.ok ? answer.json().catch(() => null) : null
+  }
+  const lines = (await get<{ notes: NoteLine[] }>('index.json'))?.notes ?? []
+  const notes = await Promise.all(lines.map(n => get<SharedNote>(`${encodeURIComponent(n.id)}/note.json`)))
+  return notes.flatMap(n => {
+    if (!n) return []
+    const cover = coverOf(n)
+    return [{ ...n, folder: base + NOTES, picture: cover && `${base}${NOTES}${n.id}/pics/${cover}` }]
+  })
+}
+
+/** A shared note takes the place of the sample for the same lesson. */
+export const withShared = (samples: LandNote[], shared: LandNote[]) => [
+  ...shared,
+  ...samples.filter(s => !shared.some(n => n.id === s.id || (n.class === s.class && n.session === s.session))),
+]
+
 export async function loadLand(name: string, now = Date.now()): Promise<OfflineLand> {
   if (!/^[\w -]+$/.test(name)) throw new LandProblem('noLand', { name })
   const base = `../../Teachers/${encodeURIComponent(name)}/`
@@ -98,6 +126,15 @@ export async function loadLand(name: string, now = Date.now()): Promise<OfflineL
   const madeUp = files['Land/students.json'].madeUp
   const dated = <T,>(data: T) => (madeUp ? shiftWeeks(data, preview.madeUpOn, now) : data)
   const picture = (id: string | null) => (id ? `${base}Style/Pictures/${encodeURIComponent(id)}.jpg` : null)
+
+  const land = dated(files['Land/land.json'] as Land)
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: land.timeZone })
+  // The date printed on a sample note follows its lesson.
+  const samples = (files['Website/notes.json'].notes as (SharedNote & { picture: string | null })[]).map(n => {
+    const lesson = land.classes.find(c => c.id === n.class)?.sessions.find(s => s.id === n.session)
+    const cls = { ...n.body.cls, date: lesson ? day.format(Date.parse(lesson.startsAt)) : n.body.cls.date }
+    return { ...n, body: { ...n.body, cls }, picture: picture(n.picture), folder: base + NOTES_SAMPLE }
+  })
 
   const faces: Record<string, WorkFace> = {}
   for (const [item, face] of Object.entries(preview.faces)) {
@@ -112,13 +149,13 @@ export async function loadLand(name: string, now = Date.now()): Promise<OfflineL
     }
   }
   return {
-    land: dated(files['Land/land.json'] as Land),
+    land,
     style: files['style.json'] as LandStyle,
     students: files['Land/students.json'].students,
     work: dated(files['Land/work.json'].work as Work[]),
     results: dated(files['Land/results.json'].results as Result[]),
     faces,
-    notes: (files['Website/notes.json'].notes as LandNote[]).map(n => ({ ...n, picture: picture(n.picture) })),
+    notes: withShared(samples, await sharedNotes(base)),
   }
 }
 

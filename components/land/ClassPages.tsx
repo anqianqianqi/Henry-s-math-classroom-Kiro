@@ -8,6 +8,7 @@ import { nextSession, type LandSession } from '@/lib/land/view'
 import { LandShell, PageTitle } from './LandShell'
 import { NotFound } from './NotFound'
 import { StateLine } from './WorkCard'
+import { bigQuestion } from '@/widgets/notes/web/types'
 import { WidgetSlot } from './WidgetSlot'
 import { useWidgetData } from './widgetData'
 import { useLand, useWhen } from './LandContext'
@@ -90,8 +91,8 @@ export function ClassPage({ id }: { id: string }) {
                 <div className="ld-card ld-lesson-card">
                   {note?.picture && <img src={note.picture} alt="" loading="lazy" />}
                   <div className="ld-pad">
-                    <h3>{note ? <a href={href(`/notes/${note.id}`)}>{note.title[lang]}</a> : t('land.lessonOn', { date: when.day(s.startsAt) })}</h3>
-                    {note && <p className="ld-hand">{note.question[lang]}</p>}
+                    <h3>{note ? <a href={href(`/notes/${note.id}`)}>{note.body.title[lang]}</a> : t('land.lessonOn', { date: when.day(s.startsAt) })}</h3>
+                    {note && <p className="ld-hand">{bigQuestion(note)?.[lang]}</p>}
                     {mine.filter(m => m.work.class === id && m.work.session === s.id).map(m => (
                       <div key={m.work.id} className="ld-lesson-work">
                         <a href={href(`/homework/${m.work.id}`)}>{m.work.title}</a><StateLine mine={m} />
